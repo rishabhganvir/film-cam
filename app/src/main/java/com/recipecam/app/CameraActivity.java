@@ -6,6 +6,7 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CaptureRequest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -73,6 +74,7 @@ public class CameraActivity extends ComponentActivity {
     private static final int REQ_PERM = 11;
 
     private PreviewView previewView;
+    private Preview previewUseCase;
     private FrameLayout previewBox;
     private View flashView;
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
@@ -538,6 +540,21 @@ public class CameraActivity extends ComponentActivity {
     }
 
     @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        int rotation = previewView != null && previewView.getDisplay() != null
+                ? previewView.getDisplay().getRotation() : Surface.ROTATION_0;
+        if (previewUseCase != null) previewUseCase.setTargetRotation(rotation);
+        if (imageCapture != null) imageCapture.setTargetRotation(rotation);
+        if (videoCapture != null) videoCapture.setTargetRotation(rotation);
+        if (ratioOverlay != null) {
+            ratioOverlay.setTargetRatio(cinematicMode
+                    ? (isPortraitUi() ? 1f / 2.39f : 2.39f)
+                    : (isPortraitUi() ? 1f / RATIO[ratioIdx] : RATIO[ratioIdx]));
+        }
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         if (recording != null) {
@@ -600,6 +617,7 @@ public class CameraActivity extends ComponentActivity {
                 previewBuilder.setPreviewStabilizationEnabled(true);
             }
             Preview preview = previewBuilder.build();
+            previewUseCase = preview;
             preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
             if (videoMode) {
