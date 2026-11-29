@@ -31,6 +31,16 @@ public final class RecipeLibrary {
                 .grain(1, true).chrome(2, 1).dr(1).tone(1, 1).color(3).wb(5500, 1, -2)
                 .info("Classic Chrome pushed hard. Deep color, gritty contrast.", "Vivid, Chrome | Street, Urban", 0xFF8E24AA));
 
+        // ---------- FUJI X WEEKLY INSPIRED (X-TRANS V SETTINGS) ----------
+        // Settings adapted from Fuji X Weekly; RecipeCam renders an approximation,
+        // not Fujifilm's proprietary in-camera JPEG processing.
+        l.add(new Recipe("kodachrome64_xtransv", "Kodachrome 64 · X-Trans V", "Kodachrome V", Cat.VIVID, FilmSim.CLASSIC_CHROME)
+                .grain(1, false).chrome(2, 0).dr(1).tone(0, 0.5f).color(2).wb(5500, 2, -5).clarity(3)
+                .info("Fuji X Weekly X-Trans V settings: Classic Chrome, DR200, Daylight +2R/-5B, Color +2, Color Chrome Strong, Clarity +3. RecipeCam look approximation. Compatible source recipe: X-Trans V.", "Fuji X Weekly, X-Trans V | Slide, Street, Travel", 0xFFF9A825));
+        l.add(new Recipe("gold200_xtransv", "Kodak Gold 200 · X-Trans V", "Gold 200 V", Cat.CLASSIC, FilmSim.CLASSIC_CHROME)
+                .grain(2, false).chrome(1, 0).dr(2).tone(-1.5f, 0.5f).color(3).wb(5500, 4, -5).clarity(-2)
+                .info("Fuji X Weekly X-Trans V settings: Classic Chrome, DR400, Daylight +4R/-5B, Color +3, Highlight -1.5, Shadow +0.5, Clarity -2. RecipeCam look approximation. Compatible source recipe: X-Trans V and selected X-Trans IV models.", "Fuji X Weekly, X-Trans V | Warm, Summer, Everyday", 0xFFFFB74D));
+
         // ---------- NATURAL ----------
         l.add(new Recipe("provia", "Provia", "Provia", Cat.NATURAL, FilmSim.PROVIA)
                 .info("Fujifilm Provia. Standard, balanced color and contrast.", "Natural, Standard | Everyday", 0xFF607D8B));
