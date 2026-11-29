@@ -142,7 +142,7 @@ final class VideoProcessor {
         cv.put(MediaStore.Video.Media.DISPLAY_NAME, name);
         cv.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
         if (Build.VERSION.SDK_INT >= 29) {
-            cv.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/RecipeCam");
+            cv.put(MediaStore.Video.Media.RELATIVE_PATH, "DCIM/Camera");
             cv.put(MediaStore.Video.Media.IS_PENDING, 1);
         } else {
             File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "RecipeCam");
