@@ -31,7 +31,7 @@ final class PhotoProcessor {
     private PhotoProcessor() {}
 
     static Uri process(Context ctx, byte[] jpeg, int rot, Recipe recipe, float ratio,
-                       boolean frame, boolean date) throws Exception {
+                       boolean frame, boolean date, boolean frontCamera) throws Exception {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, o);
@@ -47,6 +47,15 @@ final class PhotoProcessor {
             Matrix m = new Matrix();
             m.postRotate(rot);
             Bitmap t = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, true);
+            if (t != src) src.recycle();
+            src = t;
+        }
+        // CameraX preview mirrors the front lens. Normalize the captured selfie
+        // back to the real-world left/right orientation before applying the recipe.
+        if (frontCamera) {
+            Matrix mirror = new Matrix();
+            mirror.setScale(-1f, 1f);
+            Bitmap t = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), mirror, true);
             if (t != src) src.recycle();
             src = t;
         }
