@@ -69,7 +69,6 @@ final class VideoProcessor {
             }
             float targetRatio = cinematic ? (outputPortrait ? 1f / 2.39f : 2.39f)
                     : (outputPortrait ? 1f / ratio : ratio);
-            float sourceRatio = outputPortrait ? 9f / 16f : 16f / 9f;
             if (Math.abs(targetRatio - sourceRatio) > 0.01f) {
                 fx.add(Presentation.createForAspectRatio(targetRatio,
                         Presentation.LAYOUT_SCALE_TO_FIT));
