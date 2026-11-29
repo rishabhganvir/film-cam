@@ -10,8 +10,6 @@ import android.content.res.Configuration;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -23,6 +21,7 @@ import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -33,6 +32,8 @@ import androidx.camera.camera2.interop.Camera2CameraControl;
 import androidx.camera.camera2.interop.Camera2CameraInfo;
 import androidx.camera.camera2.interop.CaptureRequestOptions;
 import androidx.camera.core.Camera;
+import androidx.camera.core.CameraEffect;
+import androidx.camera.core.UseCaseGroup;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.FocusMeteringAction;
 import androidx.camera.core.ImageCapture;
@@ -55,6 +56,9 @@ import androidx.camera.video.Recording;
 import androidx.camera.video.VideoCapture;
 import androidx.camera.video.VideoRecordEvent;
 import androidx.camera.view.PreviewView;
+import androidx.camera.media3.effect.Media3Effect;
+import androidx.media3.common.Effect;
+import androidx.media3.effect.SingleColorLut;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
@@ -63,6 +67,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -87,6 +92,9 @@ public class CameraActivity extends ComponentActivity {
 
     private ProcessCameraProvider provider;
     private Camera camera;
+    private Media3Effect cameraLutEffect;
+    private HorizontalScrollView filmStrip;
+    private LinearLayout filmStripRow;
     private ImageCapture imageCapture;
     private VideoCapture<Recorder> videoCapture;
     private Recording recording;
@@ -517,14 +525,17 @@ public class CameraActivity extends ComponentActivity {
         bindIfNeeded();
     }
 
+    /** The exact same 3D LUT used by the video export is applied in CameraX's
+     * live preview/video pipeline. No 4x5 color-matrix approximation. */
     private void applyPreviewFilter() {
-        if (recipe == null) return;
+        if (recipe == null || cameraLutEffect == null) return;
         try {
-            float[] m = Lut.forRecipe(recipe).fitColorMatrix();
-            Paint p = new Paint();
-            p.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(m)));
-            previewView.setLayerType(View.LAYER_TYPE_HARDWARE, p);
-        } catch (Exception ignored) { }
+            Effect lut = SingleColorLut.createFromCube(Lut.forRecipe(recipe).toCube());
+            cameraLutEffect.setEffects(Collections.singletonList(lut));
+        } catch (Exception e) {
+            Toast.makeText(this, "Film preview unavailable: " + e.getMessage(),
+                    Toast.LENGTH_SHORT).show();
+        }
     }
 
     // ---------------------------------------------------------------- lifecycle
@@ -657,6 +668,33 @@ public class CameraActivity extends ComponentActivity {
                         .build();
                 camera = provider.bindToLifecycle(this, sel, preview, imageCapture, videoCapture);
             }
+            // Attach the 3D LUT inside CameraX itself. Preview and encoded video
+            // now share the same GPU effect; photos use the same LUT in PhotoProcessor.
+            if (cameraLutEffect != null) {
+                try { cameraLutEffect.close(); } catch (Exception ignored) { }
+                cameraLutEffect = null;
+            }
+            cameraLutEffect = new Media3Effect(this,
+                    CameraEffect.PREVIEW | CameraEffect.VIDEO_CAPTURE,
+                    ContextCompat.getMainExecutor(this),
+                    new androidx.core.util.Consumer<Throwable>() {
+                        @Override public void accept(Throwable error) {
+                            Toast.makeText(CameraActivity.this,
+                                    "Camera filter error: " + error.getMessage(),
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+            cameraLutEffect.setEffects(Collections.singletonList(
+                    SingleColorLut.createFromCube(Lut.forRecipe(recipe).toCube())));
+            UseCaseGroup.Builder group = new UseCaseGroup.Builder()
+                    .addUseCase(preview);
+            if (imageCapture != null) group.addUseCase(imageCapture);
+            if (videoCapture != null) group.addUseCase(videoCapture);
+            androidx.camera.core.ViewPort vp = previewView.getViewPort();
+            if (vp != null) group.setViewPort(vp);
+            group.addEffect(cameraLutEffect);
+            camera = provider.bindToLifecycle(this, sel, group.build());
+
             exposureLocked = false;
             updateExposureLabel();
             applyExposureLock();
