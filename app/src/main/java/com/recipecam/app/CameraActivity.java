@@ -908,7 +908,7 @@ public class CameraActivity extends ComponentActivity {
                     image.close();
                 }
                 try {
-                    PhotoProcessor.process(app, bytes, rot, r, ratio, fr, dt);
+                    PhotoProcessor.process(app, bytes, rot, r, ratio, fr, dt, front);
                     toast("Saved");
                 } catch (Throwable t) {
                     toast("Save failed: " + t.getMessage());
