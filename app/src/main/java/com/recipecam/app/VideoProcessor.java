@@ -41,13 +41,20 @@ final class VideoProcessor {
 
     interface Done { void onDone(boolean ok, String msg); }
 
-    static void process(final Context ctx, final File in, Recipe recipe, float ratio, final Done cb) {
+    static void process(final Context ctx, final File in, Recipe recipe, float ratio,
+                        boolean cinematic, final Done cb) {
         final File out = new File(ctx.getCacheDir(), "out_" + System.currentTimeMillis() + ".mp4");
         try {
             List<Effect> fx = new ArrayList<>();
             fx.add(SingleColorLut.createFromCube(Lut.forRecipe(recipe).toCube()));
-            if (Math.abs(ratio - 16f / 9f) > 0.01f) {
-                fx.add(Presentation.createForAspectRatio(1f / ratio, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
+            if (cinematic) {
+                // Cinematic widescreen framing. Focus pulls are performed live by
+                // tapping a new subject; this is not depth-map portrait blur.
+                fx.add(Presentation.createForAspectRatio(2.39f,
+                        Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
+            } else if (Math.abs(ratio - 16f / 9f) > 0.01f) {
+                fx.add(Presentation.createForAspectRatio(1f / ratio,
+                        Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
             }
             EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(in)))
                     .setEffects(new Effects(Collections.<AudioProcessor>emptyList(), fx))
