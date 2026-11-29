@@ -601,8 +601,9 @@ public class CameraActivity extends ComponentActivity {
     private void bindIfNeeded() {
         if (provider == null || recipe == null) return;
         boolean wide = RATIO[ratioIdx] > 1.7f;
-        String key = (videoMode ? "v" : "p") + (front ? "f" : "b") + (wide ? "w" : "n")
-                + (videoMode ? (video4k ? "4k" : "fhd") : "") ;
+        String key = (videoMode ? "v" : "p") + (front ? "f" : "b")
+                + "r" + ratioIdx + (cinematicMode ? "c" : "n")
+                + (videoMode ? (video4k ? "4k" : "fhd") : "");
         if (key.equals(boundKey)) return;
         boundKey = key;
         try {
@@ -646,7 +647,7 @@ public class CameraActivity extends ComponentActivity {
                         .setVideoStabilizationEnabled(videoStabilization)
                         .build();
                 imageCapture = null;
-                camera = provider.bindToLifecycle(this, sel, preview, videoCapture);
+                
             } else {
                 Size bound = use169 ? new Size(4096, 2304) : new Size(4096, 3072);
                 Recorder liveRecorder = new Recorder.Builder()
@@ -666,7 +667,7 @@ public class CameraActivity extends ComponentActivity {
                                         ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
                                 .build())
                         .build();
-                camera = provider.bindToLifecycle(this, sel, preview, imageCapture, videoCapture);
+                
             }
             // Attach the 3D LUT inside CameraX itself. Preview and encoded video
             // now share the same GPU effect; photos use the same LUT in PhotoProcessor.
