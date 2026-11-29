@@ -465,6 +465,7 @@ public class CameraActivity extends ComponentActivity {
         if (cinematicMode) {
             ratioBtn.setText("2.39:1");
             frameBtn.setAlpha(0.35f);
+            shutterSpeedBtn.setVisibility(View.GONE);
         }
         cinematicTopBar.setVisibility(cinematicMode ? View.VISIBLE : View.GONE);
         cinematicBottomBar.setVisibility(cinematicMode ? View.VISIBLE : View.GONE);
@@ -553,6 +554,7 @@ public class CameraActivity extends ComponentActivity {
             boolean previewStabilization = Preview.getPreviewCapabilities(activeInfo).isStabilizationSupported();
             Preview.Builder previewBuilder = new Preview.Builder()
                     .setResolutionSelector(new ResolutionSelector.Builder().setAspectRatioStrategy(ars).build());
+            if (videoMode || livePhotoOn) previewBuilder.setTargetFrameRate(new Range<>(30, 30));
             if ((videoMode || livePhotoOn) && previewStabilization) {
                 previewBuilder.setPreviewStabilizationEnabled(true);
             }
