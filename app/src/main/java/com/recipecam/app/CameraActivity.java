@@ -648,8 +648,6 @@ public class CameraActivity extends ComponentActivity {
                         .build();
                 imageCapture = new ImageCapture.Builder()
                         .setTargetRotation(targetRotation)
-                        // Never mirror saved stills from the front camera.
-                        .setMirrorMode(ImageCapture.MIRROR_MODE_OFF)
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                         .setResolutionSelector(new ResolutionSelector.Builder()
                                 .setAspectRatioStrategy(ars)
