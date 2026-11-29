@@ -368,6 +368,9 @@ public class CameraActivity extends ComponentActivity {
         top.addView(dateBtn, blp);
         top.addView(liveBtn, blp);
         top.addView(qualityBtn, blp);
+        galleryBtn = chip("GALLERY");
+        top.addView(galleryBtn, blp);
+        galleryBtn.setOnClickListener(v -> { if (!busy()) openGallery(); });
         HorizontalScrollView topScroll = new HorizontalScrollView(this);
         topScroll.setHorizontalScrollBarEnabled(false);
         topScroll.setFillViewport(true);
@@ -464,11 +467,9 @@ public class CameraActivity extends ComponentActivity {
             @Override public void onClick(View v) { setMode(true, true); }
         });
 
-        recipeBtn.setText("MEDIA");
-        recipeBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (!busy()) openGallery();
-            }
+        recipeBtn.setText(recipe != null ? recipe.name : "FILM");
+        recipeBtn.setOnClickListener(v -> {
+            if (!busy()) startActivity(new Intent(CameraActivity.this, FilmActivity.class));
         });
         row.addView(recipeBtn, rlp);
         shutter = new ShutterView(this);
@@ -501,20 +502,7 @@ public class CameraActivity extends ComponentActivity {
         buildFilmStrip();
         LinearLayout.LayoutParams filmLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 44));
         filmLp.bottomMargin = Ui.dp(this, 4);
-        filmStrip.setVisibility(View.GONE);
-        LinearLayout zoomPresets = new LinearLayout(this);
-        zoomPresets.setOrientation(LinearLayout.HORIZONTAL);
-        zoomPresets.setGravity(Gravity.CENTER);
-        zoomPresets.setPadding(0, Ui.dp(this, 5), 0, Ui.dp(this, 7));
-        for (final float z : new float[]{0.6f, 1f, 2f, 5f}) {
-            TextView preset = chip(z == 1f ? "1×" : String.format(java.util.Locale.US, "%.1f×", z));
-            preset.setTextSize(14);
-            LinearLayout.LayoutParams zp = new LinearLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 36));
-            zp.setMargins(Ui.dp(this, 5), 0, Ui.dp(this, 5), 0);
-            zoomPresets.addView(preset, zp);
-            preset.setOnClickListener(v -> setZoomPreset(z));
-        }
-        bottom.addView(zoomPresets);
+        bottom.addView(filmStrip, filmLp);
         bottom.addView(row, new LinearLayout.LayoutParams(-1, -2));
         bottom.addView(modes, modesLp);
 
@@ -593,8 +581,8 @@ public class CameraActivity extends ComponentActivity {
     private void refreshUi() {
         ratioBtn.setText(RATIO_LABEL[ratioIdx]);
         ratioBtn.setTextColor(Color.WHITE);
-        frameBtn.setVisibility(View.GONE);
-        dateBtn.setVisibility(View.GONE);
+        frameBtn.setVisibility(View.VISIBLE);
+        dateBtn.setVisibility(View.VISIBLE);
         frameBtn.setAlpha(videoMode ? 0.35f : 1f);
         dateBtn.setAlpha(videoMode ? 0.35f : 1f);
         liveBtn.setVisibility(videoMode ? View.GONE : View.VISIBLE);
@@ -608,7 +596,7 @@ public class CameraActivity extends ComponentActivity {
         toggleStyle(cinematicBtn, cinematicMode);
         toggleStyle(flipBtn, false);
         flipBtn.setTextColor(Color.WHITE);
-        recipeBtn.setText("FILM");
+        recipeBtn.setText(recipe != null ? recipe.name : "FILM");
         shutter.setVideo(videoMode);
         shutterSpeedBtn.setVisibility(videoMode && !cinematicMode ? View.VISIBLE : View.GONE);
         focusBtn.setVisibility(videoMode ? View.VISIBLE : View.GONE);
@@ -630,8 +618,8 @@ public class CameraActivity extends ComponentActivity {
 
         applyPreviewFilter();
         buildFilmStrip();
-        if (zoomBar != null) zoomBar.setVisibility(View.GONE);
-        if (zoomReadout != null) zoomReadout.setVisibility(View.GONE);
+        if (zoomBar != null) zoomBar.setVisibility(View.VISIBLE);
+        if (zoomReadout != null) zoomReadout.setVisibility(View.VISIBLE);
         if (exposureBar != null) exposureBar.setVisibility(View.VISIBLE);
         if (exposureReadout != null) exposureReadout.setVisibility(View.VISIBLE);
         bindIfNeeded();
