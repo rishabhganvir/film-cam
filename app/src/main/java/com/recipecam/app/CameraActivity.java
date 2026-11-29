@@ -464,14 +464,19 @@ public class CameraActivity extends ComponentActivity {
 
             if (videoMode) {
                 Recorder recorder = new Recorder.Builder()
-                        .setQualitySelector(QualitySelector.from(Quality.FHD,
-                                FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
+                        .setQualitySelector(QualitySelector.from(front ? Quality.FHD : Quality.UHD,
+                                FallbackStrategy.lowerQualityOrHigherThan(front ? Quality.FHD : Quality.UHD)))
                         .build();
                 videoCapture = VideoCapture.withOutput(recorder);
                 imageCapture = null;
                 camera = provider.bindToLifecycle(this, sel, preview, videoCapture);
             } else {
                 Size bound = use169 ? new Size(4096, 2304) : new Size(4096, 3072);
+                Recorder liveRecorder = new Recorder.Builder()
+                        .setQualitySelector(QualitySelector.from(Quality.FHD,
+                                FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
+                        .build();
+                videoCapture = VideoCapture.withOutput(liveRecorder);
                 imageCapture = new ImageCapture.Builder()
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                         .setResolutionSelector(new ResolutionSelector.Builder()
@@ -480,8 +485,7 @@ public class CameraActivity extends ComponentActivity {
                                         ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
                                 .build())
                         .build();
-                videoCapture = null;
-                camera = provider.bindToLifecycle(this, sel, preview, imageCapture);
+                camera = provider.bindToLifecycle(this, sel, preview, imageCapture, videoCapture);
             }
             exposureLocked = false;
             updateExposureLabel();
