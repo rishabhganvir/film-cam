@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'com.recipecam.app'
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId "com.recipecam.app"
@@ -38,8 +38,8 @@ android {
 }
 
 dependencies {
-    def camerax = "1.6.2"
-    def media3 = "1.11.1"
+    def camerax = "1.5.3"
+    def media3 = "1.7.1"
 
     // Keep Kotlin stdlib modules on one version when AndroidX dependencies
     // bring them in transitively. Prevents duplicate classes from old
