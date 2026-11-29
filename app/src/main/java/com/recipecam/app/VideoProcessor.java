@@ -53,7 +53,7 @@ final class VideoProcessor {
                     .setEffects(new Effects(Collections.<AudioProcessor>emptyList(), fx))
                     .build();
 
-            VideoEncoderSettings ves = new VideoEncoderSettings.Builder().setBitrate(16_000_000).build();
+            VideoEncoderSettings ves = new VideoEncoderSettings.Builder().setBitrate(40_000_000).build();
             Transformer t = new Transformer.Builder(ctx)
                     .setVideoMimeType(MimeTypes.VIDEO_H264)
                     .setEncoderFactory(new DefaultEncoderFactory.Builder(ctx)
