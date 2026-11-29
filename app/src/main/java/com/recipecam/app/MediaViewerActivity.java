@@ -85,10 +85,21 @@ public final class MediaViewerActivity extends Activity {
         GridLayout grid = new GridLayout(this);
         grid.setColumnCount(3);
         grid.setPadding(dp(5), dp(5), dp(5), dp(5));
-        loadItems();
+        try {
+            loadItems();
+        } catch (Exception e) {
+            TextView error = text("Couldn't load your phone gallery. Check Photos and videos permission in Settings.", 16);
+            error.setGravity(Gravity.CENTER);
+            error.setPadding(dp(24), dp(24), dp(24), dp(24));
+            page.addView(error, new LinearLayout.LayoutParams(-1, 0, 1));
+            root.addView(page);
+            setContentView(root);
+            return;
+        }
         if (items.isEmpty()) {
-            TextView empty = text("No photos or videos yet", 16);
+            TextView empty = text("No accessible photos or videos. Allow RecipeCam access to Photos and videos in Android settings.", 16);
             empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(24), dp(24), dp(24), dp(24));
             page.addView(empty, new LinearLayout.LayoutParams(-1, 0, 1));
         } else {
             for (MediaItem item : items) grid.addView(tile(item));
@@ -111,6 +122,13 @@ public final class MediaViewerActivity extends Activity {
     }
 
     private void query(Uri collection, boolean video) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            String permission = video ? "android.permission.READ_MEDIA_VIDEO" : "android.permission.READ_MEDIA_IMAGES";
+            if (checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    && (Build.VERSION.SDK_INT < 34 || checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED)) return;
+        } else if (checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE")
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
         String[] projection;
         if (Build.VERSION.SDK_INT >= 29) {
             projection = new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
