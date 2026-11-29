@@ -31,7 +31,7 @@ final class PhotoProcessor {
     private PhotoProcessor() {}
 
     static Uri process(Context ctx, byte[] jpeg, int rot, Recipe recipe, float ratio,
-                       boolean frame, boolean date) throws Exception {
+                       boolean frame, boolean date, boolean frontCamera) throws Exception {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, o);
@@ -50,6 +50,16 @@ final class PhotoProcessor {
             if (t != src) src.recycle();
             src = t;
         }
+        // Front sensor JPEGs on this device arrive mirrored. Un-mirror the
+        // saved file so text and left/right orientation match the real scene.
+        if (frontCamera) {
+            Matrix mirror = new Matrix();
+            mirror.setScale(-1f, 1f);
+            Bitmap corrected = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), mirror, true);
+            if (corrected != src) src.recycle();
+            src = corrected;
+        }
+
         final int W = src.getWidth(), H = src.getHeight();
         boolean land = W >= H;
         float cur = land ? (float) W / H : (float) H / W;
