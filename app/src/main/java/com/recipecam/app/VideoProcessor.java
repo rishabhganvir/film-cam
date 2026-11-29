@@ -42,19 +42,20 @@ final class VideoProcessor {
     interface Done { void onDone(boolean ok, String msg); }
 
     static void process(final Context ctx, final File in, Recipe recipe, float ratio,
-                        boolean cinematic, final Done cb) {
+                        boolean cinematic, boolean portrait, final Done cb) {
         final File out = new File(ctx.getCacheDir(), "out_" + System.currentTimeMillis() + ".mp4");
         try {
             List<Effect> fx = new ArrayList<>();
             fx.add(SingleColorLut.createFromCube(Lut.forRecipe(recipe).toCube()));
-            if (cinematic) {
-                // Cinematic widescreen framing. Focus pulls are performed live by
-                // tapping a new subject; this is not depth-map portrait blur.
-                fx.add(Presentation.createForAspectRatio(2.39f,
-                        Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
-            } else if (Math.abs(ratio - 16f / 9f) > 0.01f) {
-                fx.add(Presentation.createForAspectRatio(1f / ratio,
-                        Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
+            // Fit the requested frame inside the stabilized source instead of
+            // cropping into it. Cropping magnifies residual hand movement and can
+            // make EIS look as if it vanished after export. Fit adds black bars.
+            float targetRatio = cinematic ? (portrait ? 1f / 2.39f : 2.39f)
+                    : (portrait ? 1f / ratio : ratio);
+            float sourceRatio = portrait ? 9f / 16f : 16f / 9f;
+            if (Math.abs(targetRatio - sourceRatio) > 0.01f) {
+                fx.add(Presentation.createForAspectRatio(targetRatio,
+                        Presentation.LAYOUT_SCALE_TO_FIT));
             }
             EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(in)))
                     .setEffects(new Effects(Collections.<AudioProcessor>emptyList(), fx))
