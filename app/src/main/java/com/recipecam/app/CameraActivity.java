@@ -977,6 +977,10 @@ public class CameraActivity extends ComponentActivity {
         if (hasPerm(Manifest.permission.RECORD_AUDIO)) pr = pr.withAudioEnabled();
         final Recipe r = recipe;
         final float ratio = RATIO[ratioIdx];
+        final boolean recordingPortrait = previewView.getDisplay() == null
+                ? isPortraitUi()
+                : (previewView.getDisplay().getRotation() == Surface.ROTATION_0
+                    || previewView.getDisplay().getRotation() == Surface.ROTATION_180);
         shutter.setRecording(true);
         timerTv.setText("REC 00:00");
         timerTv.setVisibility(View.VISIBLE);
@@ -996,9 +1000,7 @@ public class CameraActivity extends ComponentActivity {
                     } else {
                         processingVideo = true;
                         busyTv.setVisibility(View.VISIBLE);
-                        boolean portrait = getResources().getConfiguration().orientation
-                                == android.content.res.Configuration.ORIENTATION_PORTRAIT;
-                        VideoProcessor.process(getApplicationContext(), tmp, r, ratio, cinematicMode, portrait, new VideoProcessor.Done() {
+                        VideoProcessor.process(getApplicationContext(), tmp, r, ratio, cinematicMode, recordingPortrait, new VideoProcessor.Done() {
                             @Override public void onDone(boolean ok, String msg) {
                                 processingVideo = false;
                                 busyTv.setVisibility(View.GONE);
