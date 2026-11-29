@@ -954,6 +954,36 @@ public class CameraActivity extends ComponentActivity {
         });
     }
 
+    /** Draws real black matte outside the selected aspect ratio in the live preview. */
+    static final class RatioOverlay extends View {
+        private final Paint matte = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float targetRatio = 9f / 16f;
+        RatioOverlay(Context c) { super(c); setWillNotDraw(false); matte.setColor(Color.BLACK); }
+        void setTargetRatio(float ratio) {
+            if (ratio > 0f) targetRatio = ratio;
+            invalidate();
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0 || targetRatio <= 0) return;
+            float boxRatio = w / h;
+            float fw, fh;
+            if (boxRatio > targetRatio) {
+                fh = h;
+                fw = h * targetRatio;
+            } else {
+                fw = w;
+                fh = w / targetRatio;
+            }
+            float left = (w - fw) / 2f, top = (h - fh) / 2f;
+            canvas.drawRect(0, 0, w, top, matte);
+            canvas.drawRect(0, top + fh, w, h, matte);
+            canvas.drawRect(0, top, left, top + fh, matte);
+            canvas.drawRect(left + fw, top, w, top + fh, matte);
+        }
+    }
+
     /** Touch-driven vertical fader. Values run from bottom (0) to top (1). */
     static final class VerticalControlBar extends View {
         interface Listener { void onValue(float value); }
