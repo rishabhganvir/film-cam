@@ -553,7 +553,9 @@ public class CameraActivity extends ComponentActivity {
             boolean previewStabilization = Preview.getPreviewCapabilities(activeInfo).isStabilizationSupported();
             Preview.Builder previewBuilder = new Preview.Builder()
                     .setResolutionSelector(new ResolutionSelector.Builder().setAspectRatioStrategy(ars).build());
-            if (videoMode && previewStabilization) previewBuilder.setPreviewStabilizationEnabled(true);
+            if ((videoMode || livePhotoOn) && previewStabilization) {
+                previewBuilder.setPreviewStabilizationEnabled(true);
+            }
             Preview preview = previewBuilder.build();
             preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
@@ -565,6 +567,7 @@ public class CameraActivity extends ComponentActivity {
                                 FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
                         .build();
                 videoCapture = new VideoCapture.Builder<>(recorder)
+                        .setTargetFrameRate(new Range<>(30, 30))
                         .setVideoStabilizationEnabled(videoStabilization)
                         .build();
                 imageCapture = null;
@@ -576,6 +579,7 @@ public class CameraActivity extends ComponentActivity {
                                 FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
                         .build();
                 videoCapture = new VideoCapture.Builder<>(liveRecorder)
+                        .setTargetFrameRate(new Range<>(30, 30))
                         .setVideoStabilizationEnabled(videoStabilization)
                         .build();
                 imageCapture = new ImageCapture.Builder()
