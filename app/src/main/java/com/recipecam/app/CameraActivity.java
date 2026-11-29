@@ -614,7 +614,10 @@ public class CameraActivity extends ComponentActivity {
             exposureLocked = false;
             updateExposureLabel();
             applyExposureLock();
-            if (videoMode) applyVideoShutter();
+            if (videoMode) {
+                applyVideoShutter();
+                applyVideoFocusMode();
+            }
             // Reset the zoom UI to the active camera's optical/digital baseline.
             if (zoomReadout != null) zoomReadout.setText("1.0x");
             if (exposureReadout != null) exposureReadout.setText("0.0 EV");
@@ -751,6 +754,26 @@ public class CameraActivity extends ComponentActivity {
             addSupportedVideoStabilization(builder);
             Camera2CameraControl.from(camera.getCameraControl())
                     .setCaptureRequestOptions(builder.build());
+        } catch (Exception ignored) { }
+    }
+
+    /**
+     * Prefer continuous-video autofocus in movie modes. A tap on the preview
+     * still sets a focus/metering region; continuous AF then keeps adjusting
+     * around the selected subject while the clip rolls.
+     */
+    private void applyVideoFocusMode() {
+        if (camera == null || !videoMode) return;
+        try {
+            Camera2CameraInfo info = Camera2CameraInfo.from(camera.getCameraInfo());
+            int[] modes = info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+            if (modes != null && containsMode(modes, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)) {
+                CaptureRequestOptions options = new CaptureRequestOptions.Builder()
+                        .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE,
+                                CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+                        .build();
+                Camera2CameraControl.from(camera.getCameraControl()).setCaptureRequestOptions(options);
+            }
         } catch (Exception ignored) { }
     }
 
