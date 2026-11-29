@@ -1,6 +1,9 @@
 package com.recipecam.app;
 
 import android.Manifest;
+import android.app.AlertDialog;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CaptureRequest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -13,15 +16,20 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Size;
+import android.util.Range;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.ComponentActivity;
+import androidx.camera.camera2.interop.Camera2CameraControl;
+import androidx.camera.camera2.interop.Camera2CameraInfo;
+import androidx.camera.camera2.interop.CaptureRequestOptions;
 import androidx.camera.core.Camera;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.FocusMeteringAction;
@@ -55,6 +63,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 public class CameraActivity extends ComponentActivity {
     private static final String[] RATIO_LABEL = {"4:3", "3:2", "16:9", "1:1", "4:5"};
@@ -65,6 +74,8 @@ public class CameraActivity extends ComponentActivity {
     private FrameLayout previewBox;
     private View flashView;
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
+    private TextView exposureBtn, lockBtn, shutterSpeedBtn;
+    private View focusBox;
     private ShutterView shutter;
 
     private ProcessCameraProvider provider;
@@ -80,6 +91,11 @@ public class CameraActivity extends ComponentActivity {
     private int ratioIdx;
     private boolean frameOn, dateOn, front;
     private String boundKey = "";
+    private boolean exposureLocked = false;
+    private int shutterIndex = -1; // -1 = automatic exposure
+    private int isoIndex = 2;
+    private static final int[] SHUTTER_DENOMINATORS = {30, 48, 50, 60, 100, 120};
+    private static final int[] ISO_VALUES = {100, 200, 400, 800, 1600};
 
     @Override
     protected void onCreate(Bundle b) {
@@ -142,6 +158,38 @@ public class CameraActivity extends ComponentActivity {
         flashView.setBackgroundColor(Color.WHITE);
         flashView.setAlpha(0f);
         previewBox.addView(flashView, new FrameLayout.LayoutParams(-1, -1));
+        focusBox = new View(this);
+        focusBox.setBackground(Ui.stroke(Ui.GOLD, Ui.dp(this, 2), Ui.dp(this, 4)));
+        focusBox.setVisibility(View.GONE);
+        FrameLayout.LayoutParams focusLp = new FrameLayout.LayoutParams(Ui.dp(this, 68), Ui.dp(this, 68));
+        previewBox.addView(focusBox, focusLp);
+
+        LinearLayout controlStrip = new LinearLayout(this);
+        controlStrip.setOrientation(LinearLayout.HORIZONTAL);
+        controlStrip.setGravity(Gravity.CENTER);
+        controlStrip.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
+        exposureBtn = chip("EV 0.0");
+        lockBtn = chip("AE LOCK");
+        shutterSpeedBtn = chip("SHUTTER AUTO");
+        LinearLayout.LayoutParams controlLp = new LinearLayout.LayoutParams(-2, Ui.dp(this, 34));
+        controlLp.setMargins(Ui.dp(this, 5), 0, Ui.dp(this, 5), 0);
+        controlStrip.addView(exposureBtn, controlLp);
+        controlStrip.addView(lockBtn, controlLp);
+        controlStrip.addView(shutterSpeedBtn, controlLp);
+        previewBox.addView(controlStrip, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+
+        exposureBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { showExposureControl(); }
+        });
+        lockBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { toggleExposureLock(); }
+        });
+        shutterSpeedBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { cycleShutterSpeed(); }
+        });
+        shutterSpeedBtn.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override public boolean onLongClick(View v) { cycleIso(); return true; }
+        });
         timerTv = new TextView(this);
         timerTv.setTextColor(Color.WHITE);
         timerTv.setTextSize(16);
@@ -165,6 +213,13 @@ public class CameraActivity extends ComponentActivity {
             @Override public boolean onTouch(View v, MotionEvent e) {
                 if (e.getAction() == MotionEvent.ACTION_UP && camera != null) {
                     try {
+                        FrameLayout.LayoutParams fp = (FrameLayout.LayoutParams) focusBox.getLayoutParams();
+                        fp.leftMargin = Math.max(0, Math.min((int) e.getX() - Ui.dp(CameraActivity.this, 34), previewBox.getWidth() - Ui.dp(CameraActivity.this, 68)));
+                        fp.topMargin = Math.max(Ui.dp(CameraActivity.this, 44), Math.min((int) e.getY() - Ui.dp(CameraActivity.this, 34), previewBox.getHeight() - Ui.dp(CameraActivity.this, 68)));
+                        focusBox.setLayoutParams(fp);
+                        focusBox.setAlpha(1f);
+                        focusBox.setVisibility(View.VISIBLE);
+                        focusBox.animate().alpha(0.55f).setStartDelay(1200).setDuration(450).start();
                         MeteringPoint p = previewView.getMeteringPointFactory().createPoint(e.getX(), e.getY());
                         camera.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(p).build());
                     } catch (Exception ignored) { }
@@ -319,6 +374,9 @@ public class CameraActivity extends ComponentActivity {
         flipBtn.setTextColor(Color.WHITE);
         recipeBtn.setText(recipe == null ? "" : recipe.name);
         shutter.setVideo(videoMode);
+        shutterSpeedBtn.setVisibility(videoMode ? View.VISIBLE : View.GONE);
+        lockBtn.setText(exposureLocked ? "AE LOCKED" : "AE LOCK");
+        lockBtn.setTextColor(exposureLocked ? Ui.GOLD : 0xFF9E9E9E);
 
         int w = getResources().getDisplayMetrics().widthPixels;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) previewBox.getLayoutParams();
@@ -428,6 +486,10 @@ public class CameraActivity extends ComponentActivity {
                 videoCapture = null;
                 camera = provider.bindToLifecycle(this, sel, preview, imageCapture);
             }
+            exposureLocked = false;
+            updateExposureLabel();
+            applyExposureLock();
+            if (videoMode) applyVideoShutter();
         } catch (Exception e) {
             boundKey = "";
             Toast.makeText(this, "Camera error: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -438,6 +500,132 @@ public class CameraActivity extends ComponentActivity {
     private void onShutter() {
         if (provider == null) return;
         if (videoMode) toggleRecording(); else takePhoto();
+    }
+
+    private void showExposureControl() {
+        if (camera == null) return;
+        Range<Integer> range = camera.getCameraInfo().getExposureState().getExposureCompensationRange();
+        if (range == null || range.getLower() == range.getUpper()) {
+            Toast.makeText(this, "Exposure adjustment isn't supported", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final int min = range.getLower();
+        final int max = range.getUpper();
+        int current = camera.getCameraInfo().getExposureState().getExposureCompensationIndex();
+        final TextView value = new TextView(this);
+        value.setTextSize(16);
+        value.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 4));
+        value.setTextColor(Color.WHITE);
+        final SeekBar bar = new SeekBar(this);
+        bar.setMax(max - min);
+        bar.setProgress(current - min);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
+        box.addView(value);
+        box.addView(bar);
+        updateExposureText(value, current);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int index = min + progress;
+                if (fromUser && camera != null) camera.getCameraControl().setExposureCompensationIndex(index);
+                updateExposureText(value, index);
+                updateExposureLabel();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        new AlertDialog.Builder(this).setTitle("Exposure").setView(box)
+                .setPositiveButton("Done", null)
+                .setNeutralButton("Reset", (d, w) -> {
+                    if (camera != null) camera.getCameraControl().setExposureCompensationIndex(0);
+                    updateExposureLabel();
+                }).show();
+    }
+
+    private void updateExposureText(TextView v, int index) {
+        if (camera == null) return;
+        float step = camera.getCameraInfo().getExposureState().getExposureCompensationStep().floatValue();
+        v.setText(String.format(java.util.Locale.US, "Exposure  %+.1f EV", index * step));
+    }
+
+    private void updateExposureLabel() {
+        if (exposureBtn == null || camera == null) return;
+        float step = camera.getCameraInfo().getExposureState().getExposureCompensationStep().floatValue();
+        int index = camera.getCameraInfo().getExposureState().getExposureCompensationIndex();
+        exposureBtn.setText(String.format(java.util.Locale.US, "EV %+.1f", index * step));
+    }
+
+    private void toggleExposureLock() {
+        if (camera == null) return;
+        Boolean supported = Camera2CameraInfo.from(camera.getCameraInfo())
+                .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE);
+        if (!Boolean.TRUE.equals(supported)) {
+            Toast.makeText(this, "AE lock isn't supported by this camera", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        exposureLocked = !exposureLocked;
+        applyExposureLock();
+        lockBtn.setText(exposureLocked ? "AE LOCKED" : "AE LOCK");
+        lockBtn.setTextColor(exposureLocked ? Ui.GOLD : 0xFF9E9E9E);
+    }
+
+    private void applyExposureLock() {
+        if (camera == null) return;
+        try {
+            CaptureRequestOptions options = new CaptureRequestOptions.Builder()
+                    .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, exposureLocked)
+                    .build();
+            Camera2CameraControl.from(camera.getCameraControl()).setCaptureRequestOptions(options);
+        } catch (Exception ignored) { }
+    }
+
+    private void cycleShutterSpeed() {
+        if (!videoMode || camera == null) return;
+        shutterIndex = (shutterIndex + 1) % (SHUTTER_DENOMINATORS.length + 1);
+        if (shutterIndex == SHUTTER_DENOMINATORS.length) shutterIndex = -1;
+        applyVideoShutter();
+    }
+
+    private void cycleIso() {
+        if (!videoMode || camera == null) return;
+        isoIndex = (isoIndex + 1) % ISO_VALUES.length;
+        applyVideoShutter();
+        Toast.makeText(this, "ISO " + ISO_VALUES[isoIndex], Toast.LENGTH_SHORT).show();
+    }
+
+    private void applyVideoShutter() {
+        if (camera == null || !videoMode) return;
+        try {
+            Camera2CameraControl control = Camera2CameraControl.from(camera.getCameraControl());
+            CaptureRequestOptions.Builder b = new CaptureRequestOptions.Builder();
+            if (shutterIndex < 0) {
+                b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
+                shutterSpeedBtn.setText("SHUTTER AUTO");
+            } else {
+                Range<Long> exposureRange = Camera2CameraInfo.from(camera.getCameraInfo())
+                        .getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
+                Range<Integer> isoRange = Camera2CameraInfo.from(camera.getCameraInfo())
+                        .getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
+                if (exposureRange == null || isoRange == null) {
+                    shutterIndex = -1;
+                    Toast.makeText(this, "Manual shutter isn't supported", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                long exposureNs = 1_000_000_000L / SHUTTER_DENOMINATORS[shutterIndex];
+                exposureNs = Math.max(exposureRange.getLower(), Math.min(exposureRange.getUpper(), exposureNs));
+                int iso = Math.max(isoRange.getLower(), Math.min(isoRange.getUpper(), ISO_VALUES[isoIndex]));
+                b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
+                b.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, exposureNs);
+                b.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, iso);
+                shutterSpeedBtn.setText("1/" + SHUTTER_DENOMINATORS[shutterIndex] + "  ISO " + iso);
+            }
+            control.setCaptureRequestOptions(b.build());
+        } catch (Exception e) {
+            shutterIndex = -1;
+            shutterSpeedBtn.setText("SHUTTER AUTO");
+            Toast.makeText(this, "Couldn't apply manual shutter", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void takePhoto() {
