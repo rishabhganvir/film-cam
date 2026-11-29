@@ -6,6 +6,7 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.media.MediaMetadataRetriever;
 import android.provider.MediaStore;
 
 import androidx.media3.common.Effect;
@@ -50,9 +51,25 @@ final class VideoProcessor {
             // Fit the requested frame inside the stabilized source instead of
             // cropping into it. Cropping magnifies residual hand movement and can
             // make EIS look as if it vanished after export. Fit adds black bars.
-            float targetRatio = cinematic ? (portrait ? 1f / 2.39f : 2.39f)
-                    : (portrait ? 1f / ratio : ratio);
-            float sourceRatio = portrait ? 9f / 16f : 16f / 9f;
+            boolean outputPortrait = portrait;
+            MediaMetadataRetriever metadata = new MediaMetadataRetriever();
+            try {
+                metadata.setDataSource(ctx, Uri.fromFile(in));
+                int width = parseMeta(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+                int height = parseMeta(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+                int rotation = parseMeta(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION));
+                if (rotation == 90 || rotation == 270) {
+                    int swap = width; width = height; height = swap;
+                }
+                if (width > 0 && height > 0) outputPortrait = height > width;
+            } catch (Exception ignored) {
+                // Use the orientation captured when recording began.
+            } finally {
+                try { metadata.release(); } catch (Exception ignored) { }
+            }
+            float targetRatio = cinematic ? (outputPortrait ? 1f / 2.39f : 2.39f)
+                    : (outputPortrait ? 1f / ratio : ratio);
+            float sourceRatio = outputPortrait ? 9f / 16f : 16f / 9f;
             if (Math.abs(targetRatio - sourceRatio) > 0.01f) {
                 fx.add(Presentation.createForAspectRatio(targetRatio,
                         Presentation.LAYOUT_SCALE_TO_FIT));
@@ -87,6 +104,10 @@ final class VideoProcessor {
             out.delete();
             cb.onDone(false, "Video failed: " + e.getMessage());
         }
+    }
+
+    private static int parseMeta(String value) {
+        try { return Integer.parseInt(value); } catch (Exception ignored) { return 0; }
     }
 
     private static void finish(final Context ctx, final File in, final File out, final Done cb) {
