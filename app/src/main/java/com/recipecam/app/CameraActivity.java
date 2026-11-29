@@ -185,10 +185,7 @@ public class CameraActivity extends ComponentActivity {
             @Override public void onClick(View v) { toggleExposureLock(); }
         });
         shutterSpeedBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { cycleShutterSpeed(); }
-        });
-        shutterSpeedBtn.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override public boolean onLongClick(View v) { cycleIso(); return true; }
+            @Override public void onClick(View v) { showVideoExposureSettings(); }
         });
         timerTv = new TextView(this);
         timerTv.setTextColor(Color.WHITE);
@@ -580,18 +577,32 @@ public class CameraActivity extends ComponentActivity {
         } catch (Exception ignored) { }
     }
 
-    private void cycleShutterSpeed() {
+    private void showVideoExposureSettings() {
         if (!videoMode || camera == null) return;
-        shutterIndex = (shutterIndex + 1) % (SHUTTER_DENOMINATORS.length + 1);
-        if (shutterIndex == SHUTTER_DENOMINATORS.length) shutterIndex = -1;
-        applyVideoShutter();
+        final String[] choices = {"Auto", "1/30", "1/48", "1/50", "1/60", "1/100", "1/120"};
+        final int selected = shutterIndex < 0 ? 0 : shutterIndex + 1;
+        new AlertDialog.Builder(this).setTitle("Video shutter speed")
+                .setSingleChoiceItems(choices, selected, (dialog, which) -> {
+                    shutterIndex = which == 0 ? -1 : which - 1;
+                    dialog.dismiss();
+                    if (shutterIndex < 0) {
+                        applyVideoShutter();
+                    } else {
+                        showVideoIsoSettings();
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
-    private void cycleIso() {
-        if (!videoMode || camera == null) return;
-        isoIndex = (isoIndex + 1) % ISO_VALUES.length;
-        applyVideoShutter();
-        Toast.makeText(this, "ISO " + ISO_VALUES[isoIndex], Toast.LENGTH_SHORT).show();
+    private void showVideoIsoSettings() {
+        final String[] choices = {"ISO 100", "ISO 200", "ISO 400", "ISO 800", "ISO 1600"};
+        new AlertDialog.Builder(this).setTitle("Video ISO")
+                .setSingleChoiceItems(choices, isoIndex, (dialog, which) -> {
+                    isoIndex = which;
+                    dialog.dismiss();
+                    applyVideoShutter();
+                })
+                .setNegativeButton("Cancel", (dialog, which) -> applyVideoShutter()).show();
     }
 
     private void applyVideoShutter() {
