@@ -1,0 +1,555 @@
+package com.recipecam.app;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Size;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.ComponentActivity;
+import androidx.camera.core.Camera;
+import androidx.camera.core.CameraSelector;
+import androidx.camera.core.FocusMeteringAction;
+import androidx.camera.core.ImageCapture;
+import androidx.camera.core.ImageCaptureException;
+import androidx.camera.core.ImageProxy;
+import androidx.camera.core.MeteringPoint;
+import androidx.camera.core.Preview;
+import androidx.camera.core.resolutionselector.AspectRatioStrategy;
+import androidx.camera.core.resolutionselector.ResolutionSelector;
+import androidx.camera.core.resolutionselector.ResolutionStrategy;
+import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.camera.video.FallbackStrategy;
+import androidx.camera.video.FileOutputOptions;
+import androidx.camera.video.PendingRecording;
+import androidx.camera.video.Quality;
+import androidx.camera.video.QualitySelector;
+import androidx.camera.video.Recorder;
+import androidx.camera.video.Recording;
+import androidx.camera.video.VideoCapture;
+import androidx.camera.video.VideoRecordEvent;
+import androidx.camera.view.PreviewView;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+
+import com.google.common.util.concurrent.ListenableFuture;
+
+import java.io.File;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class CameraActivity extends ComponentActivity {
+    private static final String[] RATIO_LABEL = {"4:3", "3:2", "16:9", "1:1", "4:5"};
+    private static final float[] RATIO = {4f / 3f, 3f / 2f, 16f / 9f, 1f, 5f / 4f};
+    private static final int REQ_PERM = 11;
+
+    private PreviewView previewView;
+    private FrameLayout previewBox;
+    private View flashView;
+    private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
+    private ShutterView shutter;
+
+    private ProcessCameraProvider provider;
+    private Camera camera;
+    private ImageCapture imageCapture;
+    private VideoCapture<Recorder> videoCapture;
+    private Recording recording;
+
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private boolean videoMode = false;
+    private boolean processingVideo = false;
+    private Recipe recipe;
+    private int ratioIdx;
+    private boolean frameOn, dateOn, front;
+    private String boundKey = "";
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        buildUi();
+        if (!hasPerm(Manifest.permission.CAMERA)) {
+            List<String> need = new ArrayList<>();
+            need.add(Manifest.permission.CAMERA);
+            need.add(Manifest.permission.RECORD_AUDIO);
+            if (Build.VERSION.SDK_INT <= 28) need.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+            ActivityCompat.requestPermissions(this, need.toArray(new String[0]), REQ_PERM);
+        } else {
+            if (!hasPerm(Manifest.permission.RECORD_AUDIO) || (Build.VERSION.SDK_INT <= 28 && !hasPerm(Manifest.permission.WRITE_EXTERNAL_STORAGE))) {
+                List<String> need = new ArrayList<>();
+                if (!hasPerm(Manifest.permission.RECORD_AUDIO)) need.add(Manifest.permission.RECORD_AUDIO);
+                if (Build.VERSION.SDK_INT <= 28 && !hasPerm(Manifest.permission.WRITE_EXTERNAL_STORAGE))
+                    need.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+                ActivityCompat.requestPermissions(this, need.toArray(new String[0]), REQ_PERM);
+            }
+            startProvider();
+        }
+    }
+
+    private boolean hasPerm(String p) {
+        return ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == REQ_PERM) {
+            if (hasPerm(Manifest.permission.CAMERA)) startProvider();
+            else Toast.makeText(this, "Camera permission needed", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ---------------------------------------------------------------- UI
+    private TextView chip(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(14);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
+        t.setBackground(Ui.round(0x33FFFFFF, Ui.dp(this, 18)));
+        return t;
+    }
+
+    private void buildUi() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+
+        previewBox = new FrameLayout(this);
+        previewBox.setBackgroundColor(0xFF111111);
+        previewView = new PreviewView(this);
+        previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
+        previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
+        previewBox.addView(previewView, new FrameLayout.LayoutParams(-1, -1));
+        flashView = new View(this);
+        flashView.setBackgroundColor(Color.WHITE);
+        flashView.setAlpha(0f);
+        previewBox.addView(flashView, new FrameLayout.LayoutParams(-1, -1));
+        timerTv = new TextView(this);
+        timerTv.setTextColor(Color.WHITE);
+        timerTv.setTextSize(16);
+        timerTv.setTypeface(Typeface.DEFAULT_BOLD);
+        timerTv.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 6));
+        timerTv.setBackground(Ui.round(0xAAD32F2F, Ui.dp(this, 14)));
+        timerTv.setVisibility(View.GONE);
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        tlp.topMargin = Ui.dp(this, 12);
+        previewBox.addView(timerTv, tlp);
+        busyTv = new TextView(this);
+        busyTv.setText("Processing video...");
+        busyTv.setTextColor(Color.WHITE);
+        busyTv.setTextSize(16);
+        busyTv.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
+        busyTv.setBackground(Ui.round(0xCC000000, Ui.dp(this, 16)));
+        busyTv.setVisibility(View.GONE);
+        previewBox.addView(busyTv, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+
+        previewView.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (e.getAction() == MotionEvent.ACTION_UP && camera != null) {
+                    try {
+                        MeteringPoint p = previewView.getMeteringPointFactory().createPoint(e.getX(), e.getY());
+                        camera.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(p).build());
+                    } catch (Exception ignored) { }
+                    v.performClick();
+                }
+                return true;
+            }
+        });
+
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(-1, 100);
+        plp.topMargin = Ui.dp(this, 56);
+        root.addView(previewBox, plp);
+
+        // top bar
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER);
+        ratioBtn = chip("4:3");
+        frameBtn = chip("FRAME");
+        dateBtn = chip("DATE");
+        int h = Ui.dp(this, 36);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, h);
+        blp.setMargins(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+        top.addView(ratioBtn, blp);
+        top.addView(frameBtn, blp);
+        top.addView(dateBtn, blp);
+        root.addView(top, new FrameLayout.LayoutParams(-1, Ui.dp(this, 56), Gravity.TOP));
+
+        ratioBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (busy()) return;
+                ratioIdx = (ratioIdx + 1) % RATIO.length;
+                Prefs.setRatio(CameraActivity.this, ratioIdx);
+                refreshUi();
+            }
+        });
+        frameBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                frameOn = !frameOn;
+                Prefs.setFrame(CameraActivity.this, frameOn);
+                refreshUi();
+            }
+        });
+        dateBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dateOn = !dateOn;
+                Prefs.setDate(CameraActivity.this, dateOn);
+                refreshUi();
+            }
+        });
+
+        // bottom
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setGravity(Gravity.CENTER_HORIZONTAL);
+        bottom.setPadding(0, 0, 0, Ui.dp(this, 18));
+
+        recipeBtn = new TextView(this);
+        recipeBtn.setTextColor(Color.WHITE);
+        recipeBtn.setTextSize(16);
+        recipeBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        recipeBtn.setGravity(Gravity.CENTER_VERTICAL);
+        recipeBtn.setCompoundDrawablePadding(Ui.dp(this, 10));
+        recipeBtn.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_film, 0, 0, 0);
+        recipeBtn.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 20), 0);
+        recipeBtn.setBackground(Ui.round(0xCC2B2B2B, Ui.dp(this, 22)));
+        recipeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (busy()) return;
+                startActivity(new Intent(CameraActivity.this, FilmActivity.class));
+            }
+        });
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-2, Ui.dp(this, 44));
+        rlp.bottomMargin = Ui.dp(this, 14);
+        bottom.addView(recipeBtn, rlp);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout modes = new LinearLayout(this);
+        modes.setOrientation(LinearLayout.VERTICAL);
+        modes.setGravity(Gravity.CENTER);
+        photoBtn = chip("PHOTO");
+        videoBtn = chip("VIDEO");
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(Ui.dp(this, 84), Ui.dp(this, 34));
+        mlp.setMargins(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
+        modes.addView(photoBtn, mlp);
+        modes.addView(videoBtn, mlp);
+        row.addView(modes, new LinearLayout.LayoutParams(0, -2, 1f));
+        photoBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setMode(false); }
+        });
+        videoBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setMode(true); }
+        });
+
+        shutter = new ShutterView(this);
+        shutter.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { onShutter(); }
+        });
+        row.addView(shutter, new LinearLayout.LayoutParams(Ui.dp(this, 82), Ui.dp(this, 82)));
+
+        FrameLayout flipBox = new FrameLayout(this);
+        flipBtn = chip("FLIP");
+        flipBox.addView(flipBtn, new FrameLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 40), Gravity.CENTER));
+        flipBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (busy()) return;
+                front = !front;
+                Prefs.setFront(CameraActivity.this, front);
+                refreshUi();
+            }
+        });
+        row.addView(flipBox, new LinearLayout.LayoutParams(0, -2, 1f));
+        bottom.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
+        root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        setContentView(root);
+    }
+
+    private boolean busy() {
+        if (recording != null) return true;
+        if (processingVideo) {
+            Toast.makeText(this, "Wait, video processing", Toast.LENGTH_SHORT).show();
+            return true;
+        }
+        return false;
+    }
+
+    private void toggleStyle(TextView t, boolean on) {
+        t.setTextColor(on ? Ui.GOLD : 0xFF9E9E9E);
+    }
+
+    private void setMode(boolean video) {
+        if (busy() || videoMode == video) return;
+        videoMode = video;
+        refreshUi();
+    }
+
+    /** Applies state to views, preview box size, color filter, and rebinds camera if needed. */
+    private void refreshUi() {
+        ratioBtn.setText(RATIO_LABEL[ratioIdx]);
+        ratioBtn.setTextColor(Color.WHITE);
+        toggleStyle(frameBtn, frameOn);
+        toggleStyle(dateBtn, dateOn);
+        frameBtn.setAlpha(videoMode ? 0.35f : 1f);
+        dateBtn.setAlpha(videoMode ? 0.35f : 1f);
+        toggleStyle(photoBtn, !videoMode);
+        toggleStyle(videoBtn, videoMode);
+        toggleStyle(flipBtn, false);
+        flipBtn.setTextColor(Color.WHITE);
+        recipeBtn.setText(recipe == null ? "" : recipe.name);
+        shutter.setVideo(videoMode);
+
+        int w = getResources().getDisplayMetrics().widthPixels;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) previewBox.getLayoutParams();
+        int hgt = Math.round(w * RATIO[ratioIdx]);
+        if (lp.height != hgt) {
+            lp.height = hgt;
+            previewBox.setLayoutParams(lp);
+        }
+        applyPreviewFilter();
+        bindIfNeeded();
+    }
+
+    private void applyPreviewFilter() {
+        if (recipe == null) return;
+        try {
+            float[] m = Lut.forRecipe(recipe).fitColorMatrix();
+            Paint p = new Paint();
+            p.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(m)));
+            previewView.setLayerType(View.LAYER_TYPE_HARDWARE, p);
+        } catch (Exception ignored) { }
+    }
+
+    // ---------------------------------------------------------------- lifecycle
+    @Override
+    protected void onResume() {
+        super.onResume();
+        recipe = RecipeStore.get(this, Prefs.recipeId(this));
+        ratioIdx = Math.max(0, Math.min(RATIO.length - 1, Prefs.ratio(this)));
+        frameOn = Prefs.frame(this);
+        dateOn = Prefs.date(this);
+        front = Prefs.front(this);
+        refreshUi();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (recording != null) {
+            recording.stop();
+            recording = null;
+            shutter.setRecording(false);
+            timerTv.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        worker.shutdown();
+    }
+
+    // ---------------------------------------------------------------- camera
+    private void startProvider() {
+        final ListenableFuture<ProcessCameraProvider> f = ProcessCameraProvider.getInstance(this);
+        f.addListener(new Runnable() {
+            @Override public void run() {
+                try {
+                    provider = f.get();
+                    boundKey = "";
+                    bindIfNeeded();
+                } catch (Exception e) {
+                    Toast.makeText(CameraActivity.this, "Camera error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }
+        }, ContextCompat.getMainExecutor(this));
+    }
+
+    private void bindIfNeeded() {
+        if (provider == null || recipe == null) return;
+        boolean wide = RATIO[ratioIdx] > 1.7f;
+        String key = (videoMode ? "v" : "p") + (front ? "f" : "b") + (wide ? "w" : "n");
+        if (key.equals(boundKey)) return;
+        boundKey = key;
+        try {
+            provider.unbindAll();
+            CameraSelector sel = front ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA;
+            if (!provider.hasCamera(sel)) {
+                sel = front ? CameraSelector.DEFAULT_BACK_CAMERA : CameraSelector.DEFAULT_FRONT_CAMERA;
+            }
+            boolean use169 = videoMode || wide;
+            AspectRatioStrategy ars = use169
+                    ? AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
+                    : AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY;
+            Preview preview = new Preview.Builder()
+                    .setResolutionSelector(new ResolutionSelector.Builder().setAspectRatioStrategy(ars).build())
+                    .build();
+            preview.setSurfaceProvider(previewView.getSurfaceProvider());
+
+            if (videoMode) {
+                Recorder recorder = new Recorder.Builder()
+                        .setQualitySelector(QualitySelector.from(Quality.FHD,
+                                FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
+                        .build();
+                videoCapture = VideoCapture.withOutput(recorder);
+                imageCapture = null;
+                camera = provider.bindToLifecycle(this, sel, preview, videoCapture);
+            } else {
+                Size bound = use169 ? new Size(4096, 2304) : new Size(4096, 3072);
+                imageCapture = new ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .setResolutionSelector(new ResolutionSelector.Builder()
+                                .setAspectRatioStrategy(ars)
+                                .setResolutionStrategy(new ResolutionStrategy(bound,
+                                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                                .build())
+                        .build();
+                videoCapture = null;
+                camera = provider.bindToLifecycle(this, sel, preview, imageCapture);
+            }
+        } catch (Exception e) {
+            boundKey = "";
+            Toast.makeText(this, "Camera error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ---------------------------------------------------------------- capture
+    private void onShutter() {
+        if (provider == null) return;
+        if (videoMode) toggleRecording(); else takePhoto();
+    }
+
+    private void takePhoto() {
+        if (imageCapture == null) return;
+        flashView.setAlpha(0.7f);
+        flashView.animate().alpha(0f).setDuration(160).start();
+        final Recipe r = recipe;
+        final float ratio = RATIO[ratioIdx];
+        final boolean fr = frameOn, dt = dateOn;
+        final Context app = getApplicationContext();
+        imageCapture.takePicture(worker, new ImageCapture.OnImageCapturedCallback() {
+            @Override public void onCaptureSuccess(ImageProxy image) {
+                byte[] bytes;
+                int rot;
+                try {
+                    ByteBuffer buf = image.getPlanes()[0].getBuffer();
+                    bytes = new byte[buf.remaining()];
+                    buf.get(bytes);
+                    rot = image.getImageInfo().getRotationDegrees();
+                } finally {
+                    image.close();
+                }
+                try {
+                    PhotoProcessor.process(app, bytes, rot, r, ratio, fr, dt);
+                    toast("Saved");
+                } catch (Throwable t) {
+                    toast("Save failed: " + t.getMessage());
+                }
+            }
+
+            @Override public void onError(ImageCaptureException e) {
+                toast("Capture failed: " + e.getMessage());
+            }
+        });
+    }
+
+    private void toast(final String s) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() { Toast.makeText(CameraActivity.this, s, Toast.LENGTH_SHORT).show(); }
+        });
+    }
+
+    private void toggleRecording() {
+        if (recording != null) {
+            recording.stop();
+            return;
+        }
+        if (videoCapture == null || processingVideo) return;
+        final File tmp = new File(getCacheDir(), "rec_" + System.currentTimeMillis() + ".mp4");
+        PendingRecording pr = videoCapture.getOutput().prepareRecording(this, new FileOutputOptions.Builder(tmp).build());
+        if (hasPerm(Manifest.permission.RECORD_AUDIO)) pr = pr.withAudioEnabled();
+        final Recipe r = recipe;
+        final float ratio = RATIO[ratioIdx];
+        shutter.setRecording(true);
+        timerTv.setText("REC 00:00");
+        timerTv.setVisibility(View.VISIBLE);
+        recording = pr.start(ContextCompat.getMainExecutor(this), new androidx.core.util.Consumer<VideoRecordEvent>() {
+            @Override public void accept(VideoRecordEvent ev) {
+                if (ev instanceof VideoRecordEvent.Status) {
+                    long sec = ((VideoRecordEvent.Status) ev).getRecordingStats().getRecordedDurationNanos() / 1000000000L;
+                    timerTv.setText(String.format(java.util.Locale.US, "REC %02d:%02d", sec / 60, sec % 60));
+                } else if (ev instanceof VideoRecordEvent.Finalize) {
+                    VideoRecordEvent.Finalize fin = (VideoRecordEvent.Finalize) ev;
+                    recording = null;
+                    shutter.setRecording(false);
+                    timerTv.setVisibility(View.GONE);
+                    if (fin.hasError()) {
+                        tmp.delete();
+                        Toast.makeText(CameraActivity.this, "Recording failed", Toast.LENGTH_SHORT).show();
+                    } else {
+                        processingVideo = true;
+                        busyTv.setVisibility(View.VISIBLE);
+                        VideoProcessor.process(getApplicationContext(), tmp, r, ratio, new VideoProcessor.Done() {
+                            @Override public void onDone(boolean ok, String msg) {
+                                processingVideo = false;
+                                busyTv.setVisibility(View.GONE);
+                                Toast.makeText(CameraActivity.this, msg, Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                }
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- shutter button
+    static final class ShutterView extends View {
+        private boolean video, rec;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        ShutterView(Context c) { super(c); }
+
+        void setVideo(boolean v) { video = v; invalidate(); }
+        void setRecording(boolean r) { rec = r; invalidate(); }
+
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            float cx = w / 2f, cy = h / 2f;
+            float stroke = w * 0.06f;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(stroke);
+            p.setColor(Color.WHITE);
+            c.drawCircle(cx, cy, w / 2f - stroke, p);
+            p.setStyle(Paint.Style.FILL);
+            if (rec) {
+                p.setColor(0xFFE53935);
+                float s = w * 0.17f;
+                c.drawRoundRect(cx - s, cy - s, cx + s, cy + s, s * 0.3f, s * 0.3f, p);
+            } else {
+                p.setColor(video ? 0xFFE53935 : Color.WHITE);
+                c.drawCircle(cx, cy, w / 2f - stroke * 3f, p);
+            }
+        }
+    }
+}
