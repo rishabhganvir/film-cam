@@ -19,6 +19,7 @@ import android.util.Size;
 import android.util.Range;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -75,8 +76,9 @@ public class CameraActivity extends ComponentActivity {
     private FrameLayout previewBox;
     private View flashView;
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
-    private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn, cinematicBtn, qualityBtn;
+    private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn, cinematicBtn, qualityBtn, galleryBtn;
     private View focusBox, cinematicTopBar, cinematicBottomBar;
+    private RatioOverlay ratioOverlay;
     private VerticalControlBar zoomBar, exposureBar;
     private TextView zoomReadout, exposureReadout;
     private ShutterView shutter;
@@ -161,6 +163,8 @@ public class CameraActivity extends ComponentActivity {
         previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
         previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
         previewBox.addView(previewView, new FrameLayout.LayoutParams(-1, -1));
+        ratioOverlay = new RatioOverlay(this);
+        previewBox.addView(ratioOverlay, new FrameLayout.LayoutParams(-1, -1));
         cinematicTopBar = new View(this);
         cinematicTopBar.setBackgroundColor(Color.BLACK);
         cinematicTopBar.setVisibility(View.GONE);
@@ -308,6 +312,7 @@ public class CameraActivity extends ComponentActivity {
         dateBtn = chip("DATE");
         liveBtn = chip("LIVE ON");
         qualityBtn = chip("4K 30");
+        galleryBtn = chip("MEDIA");
         int h = Ui.dp(this, 36);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, h);
         blp.setMargins(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
@@ -316,8 +321,15 @@ public class CameraActivity extends ComponentActivity {
         top.addView(dateBtn, blp);
         top.addView(liveBtn, blp);
         top.addView(qualityBtn, blp);
+        top.addView(galleryBtn, blp);
         root.addView(top, new FrameLayout.LayoutParams(-1, Ui.dp(this, 56), Gravity.TOP));
 
+        galleryBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (busy()) return;
+                startActivity(new Intent(CameraActivity.this, MediaViewerActivity.class));
+            }
+        });
         ratioBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (busy()) return;
@@ -434,6 +446,11 @@ public class CameraActivity extends ComponentActivity {
         setContentView(root);
     }
 
+    private boolean isPortraitUi() {
+        return getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_PORTRAIT;
+    }
+
     private boolean busy() {
         if (recording != null) return true;
         if (processingVideo) {
@@ -483,6 +500,12 @@ public class CameraActivity extends ComponentActivity {
         }
         cinematicTopBar.setVisibility(cinematicMode ? View.VISIBLE : View.GONE);
         cinematicBottomBar.setVisibility(cinematicMode ? View.VISIBLE : View.GONE);
+        if (ratioOverlay != null) {
+            ratioOverlay.setTargetRatio(cinematicMode
+                    ? (isPortraitUi() ? 1f / 2.39f : 2.39f)
+                    : (isPortraitUi() ? 1f / RATIO[ratioIdx] : RATIO[ratioIdx]));
+            ratioOverlay.setVisibility(View.VISIBLE);
+        }
         lockBtn.setText(exposureLocked ? "AE LOCKED" : "AE LOCK");
         lockBtn.setTextColor(exposureLocked ? Ui.GOLD : 0xFF9E9E9E);
 
@@ -567,7 +590,10 @@ public class CameraActivity extends ComponentActivity {
             androidx.camera.core.CameraInfo activeInfo = provider.getCameraInfo(sel);
             boolean videoStabilization = Recorder.getVideoCapabilities(activeInfo).isStabilizationSupported();
             boolean previewStabilization = Preview.getPreviewCapabilities(activeInfo).isStabilizationSupported();
+            int targetRotation = previewView.getDisplay() != null
+                    ? previewView.getDisplay().getRotation() : Surface.ROTATION_0;
             Preview.Builder previewBuilder = new Preview.Builder()
+                    .setTargetRotation(targetRotation)
                     .setResolutionSelector(new ResolutionSelector.Builder().setAspectRatioStrategy(ars).build());
             if (videoMode || livePhotoOn) previewBuilder.setTargetFrameRate(new Range<>(30, 30));
             if ((videoMode || livePhotoOn) && previewStabilization) {
@@ -586,6 +612,7 @@ public class CameraActivity extends ComponentActivity {
                                 FallbackStrategy.lowerQualityOrHigherThan(requested)))
                         .build();
                 videoCapture = new VideoCapture.Builder<>(recorder)
+                        .setTargetRotation(targetRotation)
                         .setTargetFrameRate(new Range<>(30, 30))
                         .setVideoStabilizationEnabled(videoStabilization)
                         .build();
@@ -602,6 +629,7 @@ public class CameraActivity extends ComponentActivity {
                         .setVideoStabilizationEnabled(videoStabilization)
                         .build();
                 imageCapture = new ImageCapture.Builder()
+                        .setTargetRotation(targetRotation)
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                         .setResolutionSelector(new ResolutionSelector.Builder()
                                 .setAspectRatioStrategy(ars)
@@ -911,7 +939,9 @@ public class CameraActivity extends ComponentActivity {
                     } else {
                         processingVideo = true;
                         busyTv.setVisibility(View.VISIBLE);
-                        VideoProcessor.process(getApplicationContext(), tmp, r, ratio, cinematicMode, new VideoProcessor.Done() {
+                        boolean portrait = getResources().getConfiguration().orientation
+                                == android.content.res.Configuration.ORIENTATION_PORTRAIT;
+                        VideoProcessor.process(getApplicationContext(), tmp, r, ratio, cinematicMode, portrait, new VideoProcessor.Done() {
                             @Override public void onDone(boolean ok, String msg) {
                                 processingVideo = false;
                                 busyTv.setVisibility(View.GONE);
