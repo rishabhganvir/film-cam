@@ -34,6 +34,45 @@ public final class Lut {
         return new Lut(n, d);
     }
 
+    /**
+     * Media3's GL effects operate in linear BT.709 for SDR. RecipeCam's
+     * photo renderer LUT is authored in gamma-encoded sRGB, so convert both
+     * sides of the transform to keep live preview/video visually aligned
+     * with the saved JPEG pipeline.
+     */
+    public int[][][] toLinearCube() {
+        int[][][] cube = new int[n][n][n];
+        for (int b = 0; b < n; b++) {
+            for (int g = 0; g < n; g++) {
+                for (int r = 0; r < n; r++) {
+                    float lr = r / (float) (n - 1);
+                    float lg = g / (float) (n - 1);
+                    float lb = b / (float) (n - 1);
+                    float[] out = sample(linearToSrgb(lr), linearToSrgb(lg), linearToSrgb(lb));
+                    int or = Math.round(clamp01(srgbToLinear(out[0])) * 255f);
+                    int og = Math.round(clamp01(srgbToLinear(out[1])) * 255f);
+                    int ob = Math.round(clamp01(srgbToLinear(out[2])) * 255f);
+                    cube[r][g][b] = 0xFF000000 | (or << 16) | (og << 8) | ob;
+                }
+            }
+        }
+        return cube;
+    }
+
+    private static float linearToSrgb(float v) {
+        return v <= 0.0031308f ? 12.92f * v
+                : 1.055f * (float) Math.pow(v, 1.0 / 2.4) - 0.055f;
+    }
+
+    private static float srgbToLinear(float v) {
+        return v <= 0.04045f ? v / 12.92f
+                : (float) Math.pow((v + 0.055f) / 1.055f, 2.4);
+    }
+
+    private static float clamp01(float v) {
+        return Math.max(0f, Math.min(1f, v));
+    }
+
     /** Parse an Adobe/Resolve .cube 3D LUT. */
     public static Lut fromCube(String text) {
         int n = 0;
