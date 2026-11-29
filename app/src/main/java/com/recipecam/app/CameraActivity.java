@@ -38,6 +38,7 @@ import androidx.camera.core.ImageCaptureException;
 import androidx.camera.core.ImageProxy;
 import androidx.camera.core.MeteringPoint;
 import androidx.camera.core.Preview;
+import androidx.camera.video.VideoCapabilities;
 import androidx.camera.core.resolutionselector.AspectRatioStrategy;
 import androidx.camera.core.resolutionselector.ResolutionSelector;
 import androidx.camera.core.resolutionselector.ResolutionStrategy;
@@ -74,7 +75,7 @@ public class CameraActivity extends ComponentActivity {
     private FrameLayout previewBox;
     private View flashView;
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
-    private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn;
+    private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn, cinematicBtn;
     private View focusBox;
     private VerticalControlBar zoomBar, exposureBar;
     private TextView zoomReadout, exposureReadout;
@@ -88,6 +89,7 @@ public class CameraActivity extends ComponentActivity {
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private boolean videoMode = false;
+    private boolean cinematicMode = false;
     private boolean livePhotoOn = true;
     private boolean processingVideo = false;
     private Recipe recipe;
@@ -280,8 +282,7 @@ public class CameraActivity extends ComponentActivity {
             }
         });
 
-        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(-1, 100);
-        plp.topMargin = Ui.dp(this, 56);
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(-1, -1);
         root.addView(previewBox, plp);
 
         // top bar
@@ -362,20 +363,25 @@ public class CameraActivity extends ComponentActivity {
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         LinearLayout modes = new LinearLayout(this);
-        modes.setOrientation(LinearLayout.VERTICAL);
+        modes.setOrientation(LinearLayout.HORIZONTAL);
         modes.setGravity(Gravity.CENTER);
         photoBtn = chip("PHOTO");
         videoBtn = chip("VIDEO");
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(Ui.dp(this, 84), Ui.dp(this, 34));
-        mlp.setMargins(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
+        cinematicBtn = chip("CINEMATIC");
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-2, Ui.dp(this, 38));
+        mlp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
         modes.addView(photoBtn, mlp);
         modes.addView(videoBtn, mlp);
+        modes.addView(cinematicBtn, mlp);
         row.addView(modes, new LinearLayout.LayoutParams(0, -2, 1f));
         photoBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { setMode(false); }
+            @Override public void onClick(View v) { setMode(false, false); }
         });
         videoBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { setMode(true); }
+            @Override public void onClick(View v) { setMode(true, false); }
+        });
+        cinematicBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { setMode(true, true); }
         });
 
         shutter = new ShutterView(this);
@@ -415,9 +421,10 @@ public class CameraActivity extends ComponentActivity {
         t.setTextColor(on ? Ui.GOLD : 0xFF9E9E9E);
     }
 
-    private void setMode(boolean video) {
-        if (busy() || videoMode == video) return;
+    private void setMode(boolean video, boolean cinematic) {
+        if (busy() || (videoMode == video && cinematicMode == cinematic)) return;
         videoMode = video;
+        cinematicMode = cinematic;
         refreshUi();
     }
 
@@ -433,22 +440,20 @@ public class CameraActivity extends ComponentActivity {
         liveBtn.setText(livePhotoOn ? "LIVE ON" : "LIVE OFF");
         liveBtn.setTextColor(livePhotoOn ? Ui.GOLD : 0xFF9E9E9E);
         toggleStyle(photoBtn, !videoMode);
-        toggleStyle(videoBtn, videoMode);
+        toggleStyle(videoBtn, videoMode && !cinematicMode);
+        toggleStyle(cinematicBtn, cinematicMode);
         toggleStyle(flipBtn, false);
         flipBtn.setTextColor(Color.WHITE);
         recipeBtn.setText(recipe == null ? "" : recipe.name);
         shutter.setVideo(videoMode);
-        shutterSpeedBtn.setVisibility(videoMode ? View.VISIBLE : View.GONE);
+        shutterSpeedBtn.setVisibility(videoMode && !cinematicMode ? View.VISIBLE : View.GONE);
+        if (cinematicMode) {
+            ratioBtn.setText("2.39:1");
+            frameBtn.setAlpha(0.35f);
+        }
         lockBtn.setText(exposureLocked ? "AE LOCKED" : "AE LOCK");
         lockBtn.setTextColor(exposureLocked ? Ui.GOLD : 0xFF9E9E9E);
 
-        int w = getResources().getDisplayMetrics().widthPixels;
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) previewBox.getLayoutParams();
-        int hgt = Math.round(w * RATIO[ratioIdx]);
-        if (lp.height != hgt) {
-            lp.height = hgt;
-            previewBox.setLayoutParams(lp);
-        }
         applyPreviewFilter();
         if (zoomBar != null) zoomBar.setVisibility(View.VISIBLE);
         if (exposureBar != null) exposureBar.setVisibility(View.VISIBLE);
@@ -526,17 +531,25 @@ public class CameraActivity extends ComponentActivity {
             AspectRatioStrategy ars = use169
                     ? AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
                     : AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY;
-            Preview preview = new Preview.Builder()
-                    .setResolutionSelector(new ResolutionSelector.Builder().setAspectRatioStrategy(ars).build())
-                    .build();
+            androidx.camera.core.CameraInfo activeInfo = provider.getCameraInfo(sel);
+            boolean videoStabilization = Recorder.getVideoCapabilities(activeInfo).isStabilizationSupported();
+            boolean previewStabilization = Preview.getPreviewCapabilities(activeInfo).isStabilizationSupported();
+            Preview.Builder previewBuilder = new Preview.Builder()
+                    .setResolutionSelector(new ResolutionSelector.Builder().setAspectRatioStrategy(ars).build());
+            if (videoMode && previewStabilization) previewBuilder.setPreviewStabilizationEnabled(true);
+            Preview preview = previewBuilder.build();
             preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
             if (videoMode) {
+                // FHD/30 is the safe stabilization target; CameraX documents
+                // stabilization guarantees only up to 1080p30 on supported devices.
                 Recorder recorder = new Recorder.Builder()
-                        .setQualitySelector(QualitySelector.from(front ? Quality.FHD : Quality.UHD,
-                                FallbackStrategy.lowerQualityOrHigherThan(front ? Quality.FHD : Quality.UHD)))
+                        .setQualitySelector(QualitySelector.from(Quality.FHD,
+                                FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
                         .build();
-                videoCapture = VideoCapture.withOutput(recorder);
+                videoCapture = new VideoCapture.Builder<>(recorder)
+                        .setVideoStabilizationEnabled(videoStabilization)
+                        .build();
                 imageCapture = null;
                 camera = provider.bindToLifecycle(this, sel, preview, videoCapture);
             } else {
@@ -545,7 +558,9 @@ public class CameraActivity extends ComponentActivity {
                         .setQualitySelector(QualitySelector.from(Quality.FHD,
                                 FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
                         .build();
-                videoCapture = VideoCapture.withOutput(liveRecorder);
+                videoCapture = new VideoCapture.Builder<>(liveRecorder)
+                        .setVideoStabilizationEnabled(videoStabilization)
+                        .build();
                 imageCapture = new ImageCapture.Builder()
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                         .setResolutionSelector(new ResolutionSelector.Builder()
@@ -833,7 +848,7 @@ public class CameraActivity extends ComponentActivity {
                     } else {
                         processingVideo = true;
                         busyTv.setVisibility(View.VISIBLE);
-                        VideoProcessor.process(getApplicationContext(), tmp, r, ratio, new VideoProcessor.Done() {
+                        VideoProcessor.process(getApplicationContext(), tmp, r, ratio, cinematicMode, new VideoProcessor.Done() {
                             @Override public void onDone(boolean ok, String msg) {
                                 processingVideo = false;
                                 busyTv.setVisibility(View.GONE);
