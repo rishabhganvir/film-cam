@@ -597,13 +597,47 @@ public class CameraActivity extends ComponentActivity {
         lockBtn.setTextColor(exposureLocked ? Ui.GOLD : 0xFF9E9E9E);
     }
 
+    /**
+     * Enable every stabilization mode the active camera actually advertises.
+     * OIS stabilizes the lens; EIS stabilizes the video stream. Some camera
+     * modules expose only one of these, so never send an unsupported mode.
+     */
+    private void addSupportedVideoStabilization(CaptureRequestOptions.Builder builder) {
+        if (camera == null || !videoMode) return;
+        try {
+            Camera2CameraInfo info = Camera2CameraInfo.from(camera.getCameraInfo());
+            int[] videoModes = info.getCameraCharacteristic(
+                    CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
+            if (videoModes != null && containsMode(videoModes,
+                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)) {
+                builder.setCaptureRequestOption(
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
+            }
+            int[] opticalModes = info.getCameraCharacteristic(
+                    CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
+            if (opticalModes != null && containsMode(opticalModes,
+                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON)) {
+                builder.setCaptureRequestOption(
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private boolean containsMode(int[] modes, int wanted) {
+        for (int mode : modes) if (mode == wanted) return true;
+        return false;
+    }
+
     private void applyExposureLock() {
         if (camera == null) return;
         try {
-            CaptureRequestOptions options = new CaptureRequestOptions.Builder()
-                    .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, exposureLocked)
-                    .build();
-            Camera2CameraControl.from(camera.getCameraControl()).setCaptureRequestOptions(options);
+            CaptureRequestOptions.Builder builder = new CaptureRequestOptions.Builder()
+                    .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, exposureLocked);
+            addSupportedVideoStabilization(builder);
+            Camera2CameraControl.from(camera.getCameraControl())
+                    .setCaptureRequestOptions(builder.build());
         } catch (Exception ignored) { }
     }
 
@@ -640,6 +674,8 @@ public class CameraActivity extends ComponentActivity {
         try {
             Camera2CameraControl control = Camera2CameraControl.from(camera.getCameraControl());
             CaptureRequestOptions.Builder b = new CaptureRequestOptions.Builder();
+            addSupportedVideoStabilization(b);
+            b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, exposureLocked);
             if (shutterIndex < 0) {
                 b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
                 shutterSpeedBtn.setText("SHUTTER AUTO");
