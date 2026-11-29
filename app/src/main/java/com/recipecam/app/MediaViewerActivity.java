@@ -132,7 +132,7 @@ public final class MediaViewerActivity extends Activity {
                     ? MediaStore.MediaColumns.RELATIVE_PATH : MediaStore.MediaColumns.DATA);
             while (c.moveToNext()) {
                 String path = pathCol >= 0 ? c.getString(pathCol) : "";
-                if (path == null || !path.toLowerCase(java.util.Locale.US).contains("recipecam")) continue;
+                // Show the shared device gallery, not only a private RecipeCam folder.
                 long id = c.getLong(idCol);
                 MediaItem item = new MediaItem();
                 item.uri = ContentUris.withAppendedId(collection, id);
