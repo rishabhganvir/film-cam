@@ -396,7 +396,7 @@ public class CameraActivity extends ComponentActivity {
                 startActivity(new Intent(CameraActivity.this, FilmActivity.class));
             }
         });
-        recipeBtn.setText("FILM");
+        recipeBtn.setText("MEDIA");
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 42));
         rlp.rightMargin = Ui.dp(this, 8);
 
@@ -557,8 +557,8 @@ public class CameraActivity extends ComponentActivity {
             frameBtn.setAlpha(0.35f);
             shutterSpeedBtn.setVisibility(View.GONE);
         }
-        cinematicTopBar.setVisibility(cinematicMode ? View.VISIBLE : View.GONE);
-        cinematicBottomBar.setVisibility(cinematicMode ? View.VISIBLE : View.GONE);
+        cinematicTopBar.setVisibility(View.GONE);
+        cinematicBottomBar.setVisibility(View.GONE);
         if (ratioOverlay != null) {
             ratioOverlay.setTargetRatio(cinematicMode
                     ? (isPortraitUi() ? 1f / 2.39f : 2.39f)
