@@ -76,7 +76,7 @@ public class CameraActivity extends ComponentActivity {
     private View flashView;
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
     private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn, cinematicBtn;
-    private View focusBox;
+    private View focusBox, cinematicTopBar, cinematicBottomBar;
     private VerticalControlBar zoomBar, exposureBar;
     private TextView zoomReadout, exposureReadout;
     private ShutterView shutter;
@@ -159,6 +159,16 @@ public class CameraActivity extends ComponentActivity {
         previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
         previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
         previewBox.addView(previewView, new FrameLayout.LayoutParams(-1, -1));
+        cinematicTopBar = new View(this);
+        cinematicTopBar.setBackgroundColor(Color.BLACK);
+        cinematicTopBar.setVisibility(View.GONE);
+        FrameLayout.LayoutParams ctp = new FrameLayout.LayoutParams(-1, Ui.dp(this, 28), Gravity.TOP);
+        previewBox.addView(cinematicTopBar, ctp);
+        cinematicBottomBar = new View(this);
+        cinematicBottomBar.setBackgroundColor(Color.BLACK);
+        cinematicBottomBar.setVisibility(View.GONE);
+        FrameLayout.LayoutParams cbp = new FrameLayout.LayoutParams(-1, Ui.dp(this, 28), Gravity.BOTTOM);
+        previewBox.addView(cinematicBottomBar, cbp);
         flashView = new View(this);
         flashView.setBackgroundColor(Color.WHITE);
         flashView.setAlpha(0f);
@@ -232,7 +242,9 @@ public class CameraActivity extends ComponentActivity {
         controlStrip.addView(exposureBtn, controlLp);
         controlStrip.addView(lockBtn, controlLp);
         controlStrip.addView(shutterSpeedBtn, controlLp);
-        previewBox.addView(controlStrip, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        FrameLayout.LayoutParams cslp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        cslp.topMargin = Ui.dp(this, 58);
+        previewBox.addView(controlStrip, cslp);
 
         exposureBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { showExposureControl(); }
@@ -354,9 +366,9 @@ public class CameraActivity extends ComponentActivity {
                 startActivity(new Intent(CameraActivity.this, FilmActivity.class));
             }
         });
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-2, Ui.dp(this, 44));
-        rlp.bottomMargin = Ui.dp(this, 14);
-        bottom.addView(recipeBtn, rlp);
+        recipeBtn.setText("FILM");
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 42));
+        rlp.rightMargin = Ui.dp(this, 8);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -373,7 +385,9 @@ public class CameraActivity extends ComponentActivity {
         modes.addView(photoBtn, mlp);
         modes.addView(videoBtn, mlp);
         modes.addView(cinematicBtn, mlp);
-        row.addView(modes, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams modesLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 48));
+        modesLp.bottomMargin = Ui.dp(this, 10);
+        bottom.addView(modes, modesLp);
         photoBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { setMode(false, false); }
         });
@@ -384,6 +398,7 @@ public class CameraActivity extends ComponentActivity {
             @Override public void onClick(View v) { setMode(true, true); }
         });
 
+        row.addView(recipeBtn, rlp);
         shutter = new ShutterView(this);
         shutter.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { onShutter(); }
@@ -444,13 +459,15 @@ public class CameraActivity extends ComponentActivity {
         toggleStyle(cinematicBtn, cinematicMode);
         toggleStyle(flipBtn, false);
         flipBtn.setTextColor(Color.WHITE);
-        recipeBtn.setText(recipe == null ? "" : recipe.name);
+        recipeBtn.setText("FILM");
         shutter.setVideo(videoMode);
         shutterSpeedBtn.setVisibility(videoMode && !cinematicMode ? View.VISIBLE : View.GONE);
         if (cinematicMode) {
             ratioBtn.setText("2.39:1");
             frameBtn.setAlpha(0.35f);
         }
+        cinematicTopBar.setVisibility(cinematicMode ? View.VISIBLE : View.GONE);
+        cinematicBottomBar.setVisibility(cinematicMode ? View.VISIBLE : View.GONE);
         lockBtn.setText(exposureLocked ? "AE LOCKED" : "AE LOCK");
         lockBtn.setTextColor(exposureLocked ? Ui.GOLD : 0xFF9E9E9E);
 
