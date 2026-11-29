@@ -38,7 +38,7 @@ android {
 }
 
 dependencies {
-    def camerax = "1.5.3"
+    def camerax = "1.6.2"
     def media3 = "1.11.1"
 
     // Keep Kotlin stdlib modules on one version when AndroidX dependencies
