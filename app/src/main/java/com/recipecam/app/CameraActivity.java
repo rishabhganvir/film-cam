@@ -76,6 +76,8 @@ public class CameraActivity extends ComponentActivity {
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
     private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn;
     private View focusBox;
+    private VerticalControlBar zoomBar, exposureBar;
+    private TextView zoomReadout, exposureReadout;
     private ShutterView shutter;
 
     private ProcessCameraProvider provider;
@@ -164,6 +166,57 @@ public class CameraActivity extends ComponentActivity {
         focusBox.setVisibility(View.GONE);
         FrameLayout.LayoutParams focusLp = new FrameLayout.LayoutParams(Ui.dp(this, 68), Ui.dp(this, 68));
         previewBox.addView(focusBox, focusLp);
+
+        // Floating side controls: drag vertically for zoom (left) and EV (right).
+        zoomBar = new VerticalControlBar(this, "ZOOM");
+        exposureBar = new VerticalControlBar(this, "EV");
+        zoomReadout = chip("1.0x");
+        exposureReadout = chip("0.0 EV");
+        FrameLayout.LayoutParams zlp = new FrameLayout.LayoutParams(Ui.dp(this, 38), Ui.dp(this, 190),
+                Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        zlp.leftMargin = Ui.dp(this, 8);
+        previewBox.addView(zoomBar, zlp);
+        FrameLayout.LayoutParams elp = new FrameLayout.LayoutParams(Ui.dp(this, 38), Ui.dp(this, 190),
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        elp.rightMargin = Ui.dp(this, 8);
+        previewBox.addView(exposureBar, elp);
+        FrameLayout.LayoutParams ztxt = new FrameLayout.LayoutParams(-2, Ui.dp(this, 28),
+                Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        ztxt.leftMargin = Ui.dp(this, 4);
+        ztxt.topMargin = Ui.dp(this, 112);
+        previewBox.addView(zoomReadout, ztxt);
+        FrameLayout.LayoutParams etxt = new FrameLayout.LayoutParams(-2, Ui.dp(this, 28),
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        etxt.rightMargin = Ui.dp(this, 4);
+        etxt.topMargin = Ui.dp(this, 112);
+        previewBox.addView(exposureReadout, etxt);
+        zoomBar.setListener(new VerticalControlBar.Listener() {
+            @Override public void onValue(float value) {
+                if (camera == null) return;
+                try {
+                    androidx.camera.core.ZoomState state = camera.getCameraInfo().getZoomState().getValue();
+                    if (state == null) return;
+                    float ratio = state.getMinZoomRatio() + value * (state.getMaxZoomRatio() - state.getMinZoomRatio());
+                    camera.getCameraControl().setZoomRatio(ratio);
+                    zoomReadout.setText(String.format(java.util.Locale.US, "%.1fx", ratio));
+                } catch (Exception ignored) { }
+            }
+        });
+        exposureBar.setListener(new VerticalControlBar.Listener() {
+            @Override public void onValue(float value) {
+                if (camera == null) return;
+                try {
+                    Range<Integer> range = camera.getCameraInfo().getExposureState().getExposureCompensationRange();
+                    if (range == null) return;
+                    int index = range.getLower() + Math.round(value * (range.getUpper() - range.getLower()));
+                    camera.getCameraControl().setExposureCompensationIndex(index);
+                    float step = camera.getCameraInfo().getExposureState().getExposureCompensationStep().floatValue();
+                    float ev = index * step;
+                    exposureBtn.setText(String.format(java.util.Locale.US, "EV %+.1f", ev));
+                    exposureReadout.setText(String.format(java.util.Locale.US, "%+.1f EV", ev));
+                } catch (Exception ignored) { }
+            }
+        });
 
         LinearLayout controlStrip = new LinearLayout(this);
         controlStrip.setOrientation(LinearLayout.HORIZONTAL);
@@ -397,6 +450,8 @@ public class CameraActivity extends ComponentActivity {
             previewBox.setLayoutParams(lp);
         }
         applyPreviewFilter();
+        if (zoomBar != null) zoomBar.setVisibility(View.VISIBLE);
+        if (exposureBar != null) exposureBar.setVisibility(View.VISIBLE);
         bindIfNeeded();
     }
 
@@ -505,6 +560,9 @@ public class CameraActivity extends ComponentActivity {
             updateExposureLabel();
             applyExposureLock();
             if (videoMode) applyVideoShutter();
+            // Reset the zoom UI to the active camera's optical/digital baseline.
+            if (zoomReadout != null) zoomReadout.setText("1.0x");
+            if (exposureReadout != null) exposureReadout.setText("0.0 EV");
         } catch (Exception e) {
             boundKey = "";
             Toast.makeText(this, "Camera error: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -786,6 +844,40 @@ public class CameraActivity extends ComponentActivity {
                 }
             }
         });
+    }
+
+    /** Touch-driven vertical fader. Values run from bottom (0) to top (1). */
+    static final class VerticalControlBar extends View {
+        interface Listener { void onValue(float value); }
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final String label;
+        private Listener listener;
+        private float value = 0.0f;
+        VerticalControlBar(Context c, String label) { super(c); this.label = label; setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        void setListener(Listener l) { listener = l; }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() / 2f, top = Ui.dp(getContext(), 16), bottom = getHeight() - Ui.dp(getContext(), 16);
+            paint.setColor(0x99000000); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Ui.dp(getContext(), 5));
+            canvas.drawLine(cx, top, cx, bottom, paint);
+            paint.setColor(0xCCFFFFFF); paint.setStrokeWidth(Ui.dp(getContext(), 2));
+            canvas.drawLine(cx, top, cx, bottom, paint);
+            float y = bottom - value * (bottom - top);
+            paint.setStyle(Paint.Style.FILL); paint.setColor(Ui.GOLD);
+            canvas.drawCircle(cx, y, Ui.dp(getContext(), 9), paint);
+        }
+        private void update(float y) {
+            float top = Ui.dp(getContext(), 16), bottom = getHeight() - Ui.dp(getContext(), 16);
+            value = Math.max(0f, Math.min(1f, (bottom - y) / Math.max(1f, bottom - top)));
+            invalidate();
+            if (listener != null) listener.onValue(value);
+        }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
+                update(e.getY()); return true;
+            }
+            return e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL;
+        }
     }
 
     // ---------------------------------------------------------------- shutter button
