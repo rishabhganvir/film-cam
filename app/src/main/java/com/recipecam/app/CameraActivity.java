@@ -74,7 +74,7 @@ public class CameraActivity extends ComponentActivity {
     private FrameLayout previewBox;
     private View flashView;
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
-    private TextView exposureBtn, lockBtn, shutterSpeedBtn;
+    private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn;
     private View focusBox;
     private ShutterView shutter;
 
@@ -86,6 +86,7 @@ public class CameraActivity extends ComponentActivity {
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private boolean videoMode = false;
+    private boolean livePhotoOn = true;
     private boolean processingVideo = false;
     private Recipe recipe;
     private int ratioIdx;
@@ -237,12 +238,14 @@ public class CameraActivity extends ComponentActivity {
         ratioBtn = chip("4:3");
         frameBtn = chip("FRAME");
         dateBtn = chip("DATE");
+        liveBtn = chip("LIVE ON");
         int h = Ui.dp(this, 36);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, h);
         blp.setMargins(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
         top.addView(ratioBtn, blp);
         top.addView(frameBtn, blp);
         top.addView(dateBtn, blp);
+        top.addView(liveBtn, blp);
         root.addView(top, new FrameLayout.LayoutParams(-1, Ui.dp(this, 56), Gravity.TOP));
 
         ratioBtn.setOnClickListener(new View.OnClickListener() {
@@ -265,6 +268,14 @@ public class CameraActivity extends ComponentActivity {
                 dateOn = !dateOn;
                 Prefs.setDate(CameraActivity.this, dateOn);
                 refreshUi();
+            }
+        });
+        liveBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (busy()) return;
+                livePhotoOn = !livePhotoOn;
+                liveBtn.setText(livePhotoOn ? "LIVE ON" : "LIVE OFF");
+                liveBtn.setTextColor(livePhotoOn ? Ui.GOLD : 0xFF9E9E9E);
             }
         });
 
@@ -365,6 +376,9 @@ public class CameraActivity extends ComponentActivity {
         toggleStyle(dateBtn, dateOn);
         frameBtn.setAlpha(videoMode ? 0.35f : 1f);
         dateBtn.setAlpha(videoMode ? 0.35f : 1f);
+        liveBtn.setVisibility(videoMode ? View.GONE : View.VISIBLE);
+        liveBtn.setText(livePhotoOn ? "LIVE ON" : "LIVE OFF");
+        liveBtn.setTextColor(livePhotoOn ? Ui.GOLD : 0xFF9E9E9E);
         toggleStyle(photoBtn, !videoMode);
         toggleStyle(videoBtn, videoMode);
         toggleStyle(flipBtn, false);
@@ -500,7 +514,19 @@ public class CameraActivity extends ComponentActivity {
     // ---------------------------------------------------------------- capture
     private void onShutter() {
         if (provider == null) return;
-        if (videoMode) toggleRecording(); else takePhoto();
+        if (videoMode) {
+            toggleRecording();
+        } else {
+            takePhoto();
+            if (livePhotoOn && videoCapture != null && recording == null) {
+                toggleRecording();
+                previewView.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (recording != null) recording.stop();
+                    }
+                }, 1800);
+            }
+        }
     }
 
     private void showExposureControl() {
