@@ -199,8 +199,26 @@ public final class MediaViewerActivity extends Activity {
             ImageView image = new ImageView(this);
             image.setBackgroundColor(Color.BLACK);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            try (InputStream is = getContentResolver().openInputStream(item.uri)) {
-                Bitmap bitmap = BitmapFactory.decodeStream(is);
+            try {
+                Bitmap bitmap;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    bitmap = getContentResolver().loadThumbnail(item.uri,
+                            new android.util.Size(getResources().getDisplayMetrics().widthPixels,
+                                    getResources().getDisplayMetrics().heightPixels), null);
+                } else {
+                    android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    try (InputStream is = getContentResolver().openInputStream(item.uri)) {
+                        BitmapFactory.decodeStream(is, null, bounds);
+                    }
+                    int sample = 1;
+                    while (bounds.outWidth / sample > 2000 || bounds.outHeight / sample > 3000) sample *= 2;
+                    android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                    opts.inSampleSize = sample;
+                    try (InputStream is = getContentResolver().openInputStream(item.uri)) {
+                        bitmap = BitmapFactory.decodeStream(is, null, opts);
+                    }
+                }
                 image.setImageBitmap(bitmap);
             } catch (Exception ignored) { }
             viewer.addView(image, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
