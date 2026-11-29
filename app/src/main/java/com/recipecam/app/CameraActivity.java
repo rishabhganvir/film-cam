@@ -593,8 +593,8 @@ public class CameraActivity extends ComponentActivity {
     private void refreshUi() {
         ratioBtn.setText(RATIO_LABEL[ratioIdx]);
         ratioBtn.setTextColor(Color.WHITE);
-        toggleStyle(frameBtn, frameOn);
-        toggleStyle(dateBtn, dateOn);
+        frameBtn.setVisibility(View.GONE);
+        dateBtn.setVisibility(View.GONE);
         frameBtn.setAlpha(videoMode ? 0.35f : 1f);
         dateBtn.setAlpha(videoMode ? 0.35f : 1f);
         liveBtn.setVisibility(videoMode ? View.GONE : View.VISIBLE);
@@ -630,8 +630,10 @@ public class CameraActivity extends ComponentActivity {
 
         applyPreviewFilter();
         buildFilmStrip();
-        if (zoomBar != null) zoomBar.setVisibility(View.VISIBLE);
+        if (zoomBar != null) zoomBar.setVisibility(View.GONE);
+        if (zoomReadout != null) zoomReadout.setVisibility(View.GONE);
         if (exposureBar != null) exposureBar.setVisibility(View.VISIBLE);
+        if (exposureReadout != null) exposureReadout.setVisibility(View.VISIBLE);
         bindIfNeeded();
     }
 
