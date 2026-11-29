@@ -75,7 +75,7 @@ public class CameraActivity extends ComponentActivity {
     private FrameLayout previewBox;
     private View flashView;
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
-    private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn, cinematicBtn;
+    private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn, cinematicBtn, qualityBtn;
     private View focusBox, cinematicTopBar, cinematicBottomBar;
     private VerticalControlBar zoomBar, exposureBar;
     private TextView zoomReadout, exposureReadout;
@@ -90,6 +90,8 @@ public class CameraActivity extends ComponentActivity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private boolean videoMode = false;
     private boolean cinematicMode = false;
+    // 4K is the default on the iQOO Z9 rear camera; FHD mode prioritizes guaranteed EIS.
+    private boolean video4k = true;
     private boolean livePhotoOn = true;
     private boolean processingVideo = false;
     private Recipe recipe;
@@ -305,6 +307,7 @@ public class CameraActivity extends ComponentActivity {
         frameBtn = chip("FRAME");
         dateBtn = chip("DATE");
         liveBtn = chip("LIVE ON");
+        qualityBtn = chip("4K 30");
         int h = Ui.dp(this, 36);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, h);
         blp.setMargins(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
@@ -312,6 +315,7 @@ public class CameraActivity extends ComponentActivity {
         top.addView(frameBtn, blp);
         top.addView(dateBtn, blp);
         top.addView(liveBtn, blp);
+        top.addView(qualityBtn, blp);
         root.addView(top, new FrameLayout.LayoutParams(-1, Ui.dp(this, 56), Gravity.TOP));
 
         ratioBtn.setOnClickListener(new View.OnClickListener() {
@@ -342,6 +346,13 @@ public class CameraActivity extends ComponentActivity {
                 livePhotoOn = !livePhotoOn;
                 liveBtn.setText(livePhotoOn ? "LIVE ON" : "LIVE OFF");
                 liveBtn.setTextColor(livePhotoOn ? Ui.GOLD : 0xFF9E9E9E);
+            }
+        });
+        qualityBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (!videoMode || busy()) return;
+                video4k = !video4k;
+                refreshUi();
             }
         });
 
@@ -452,6 +463,9 @@ public class CameraActivity extends ComponentActivity {
         frameBtn.setAlpha(videoMode ? 0.35f : 1f);
         dateBtn.setAlpha(videoMode ? 0.35f : 1f);
         liveBtn.setVisibility(videoMode ? View.GONE : View.VISIBLE);
+        qualityBtn.setVisibility(videoMode ? View.VISIBLE : View.GONE);
+        qualityBtn.setText(video4k ? "4K 30" : "1080 STAB");
+        qualityBtn.setTextColor(video4k ? Ui.GOLD : Color.WHITE);
         liveBtn.setText(livePhotoOn ? "LIVE ON" : "LIVE OFF");
         liveBtn.setTextColor(livePhotoOn ? Ui.GOLD : 0xFF9E9E9E);
         toggleStyle(photoBtn, !videoMode);
@@ -536,7 +550,8 @@ public class CameraActivity extends ComponentActivity {
     private void bindIfNeeded() {
         if (provider == null || recipe == null) return;
         boolean wide = RATIO[ratioIdx] > 1.7f;
-        String key = (videoMode ? "v" : "p") + (front ? "f" : "b") + (wide ? "w" : "n");
+        String key = (videoMode ? "v" : "p") + (front ? "f" : "b") + (wide ? "w" : "n")
+                + (videoMode ? (video4k ? "4k" : "fhd") : "") ;
         if (key.equals(boundKey)) return;
         boundKey = key;
         try {
@@ -562,11 +577,13 @@ public class CameraActivity extends ComponentActivity {
             preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
             if (videoMode) {
-                // FHD/30 is the safe stabilization target; CameraX documents
-                // stabilization guarantees only up to 1080p30 on supported devices.
+                // Request native UHD on this handset when selected. CameraX can request
+                // EIS at UHD, but Android only guarantees it through 1080p30; OIS remains
+                // available from the iQOO's stabilized main lens.
+                Quality requested = (video4k && !front) ? Quality.UHD : Quality.FHD;
                 Recorder recorder = new Recorder.Builder()
-                        .setQualitySelector(QualitySelector.from(Quality.FHD,
-                                FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
+                        .setQualitySelector(QualitySelector.from(requested,
+                                FallbackStrategy.lowerQualityOrHigherThan(requested)))
                         .build();
                 videoCapture = new VideoCapture.Builder<>(recorder)
                         .setTargetFrameRate(new Range<>(30, 30))
