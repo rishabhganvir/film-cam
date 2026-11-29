@@ -621,9 +621,9 @@ public class CameraActivity extends ComponentActivity {
             preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
             if (videoMode) {
-                // Request native UHD on this handset when selected. CameraX can request
-                // EIS at UHD, but Android only guarantees it through 1080p30; OIS remains
-                // available from the iQOO's stabilized main lens.
+                // Rear camera defaults to native UHD 4K30. Keep stabilization
+                // enabled whenever the active camera advertises support; do not
+                // downshift resolution just to chase a generic compatibility limit.
                 Quality requested = (video4k && !front) ? Quality.UHD : Quality.FHD;
                 Recorder recorder = new Recorder.Builder()
                         .setQualitySelector(QualitySelector.from(requested,
@@ -908,7 +908,7 @@ public class CameraActivity extends ComponentActivity {
                     image.close();
                 }
                 try {
-                    PhotoProcessor.process(app, bytes, rot, r, ratio, fr, dt);
+                    PhotoProcessor.process(app, bytes, rot, r, ratio, fr, dt, front);
                     toast("Saved");
                 } catch (Throwable t) {
                     toast("Save failed: " + t.getMessage());
