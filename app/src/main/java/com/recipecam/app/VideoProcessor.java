@@ -14,7 +14,6 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.effect.Presentation;
-import androidx.media3.effect.SingleColorLut;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.DefaultEncoderFactory;
 import androidx.media3.transformer.EditedMediaItem;
@@ -47,11 +46,14 @@ final class VideoProcessor {
         final File out = new File(ctx.getCacheDir(), "out_" + System.currentTimeMillis() + ".mp4");
         try {
             List<Effect> fx = new ArrayList<>();
-            fx.add(SingleColorLut.createFromCube(Lut.forRecipe(recipe).toCube()));
             // Fit the requested frame inside the stabilized source instead of
             // cropping into it. Cropping magnifies residual hand movement and can
             // make EIS look as if it vanished after export. Fit adds black bars.
+            // Use the actual encoded track geometry plus its rotation metadata.
+            // Do not consult the screen orientation at export time: the user may
+            // rotate the phone after recording has already stopped.
             boolean outputPortrait = portrait;
+            float sourceRatio = outputPortrait ? 9f / 16f : 16f / 9f;
             MediaMetadataRetriever metadata = new MediaMetadataRetriever();
             try {
                 metadata.setDataSource(ctx, Uri.fromFile(in));
@@ -61,18 +63,20 @@ final class VideoProcessor {
                 if (rotation == 90 || rotation == 270) {
                     int swap = width; width = height; height = swap;
                 }
-                if (width > 0 && height > 0) outputPortrait = height > width;
+                if (width > 0 && height > 0) {
+                    outputPortrait = height > width;
+                    sourceRatio = width / (float) height;
+                }
             } catch (Exception ignored) {
-                // Use the orientation captured when recording began.
+                // Fall back to the orientation and 16:9 sensor stream captured at record start.
             } finally {
                 try { metadata.release(); } catch (Exception ignored) { }
             }
             float targetRatio = cinematic ? (outputPortrait ? 1f / 2.39f : 2.39f)
                     : (outputPortrait ? 1f / ratio : ratio);
-            float sourceRatio = outputPortrait ? 9f / 16f : 16f / 9f;
             if (Math.abs(targetRatio - sourceRatio) > 0.01f) {
                 fx.add(Presentation.createForAspectRatio(targetRatio,
-                        Presentation.LAYOUT_SCALE_TO_FIT));
+                        Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
             }
             EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(in)))
                     .setEffects(new Effects(Collections.<AudioProcessor>emptyList(), fx))
