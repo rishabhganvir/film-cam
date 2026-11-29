@@ -626,8 +626,8 @@ public class CameraActivity extends ComponentActivity {
                 // downshift resolution just to chase a generic compatibility limit.
                 Quality requested = (video4k && !front) ? Quality.UHD : Quality.FHD;
                 Recorder recorder = new Recorder.Builder()
-                        .setQualitySelector(QualitySelector.from(requested,
-                                FallbackStrategy.lowerQualityOrHigherThan(requested)))
+                        // No silent fallback to 1080p: rear UHD must remain UHD.
+                        .setQualitySelector(QualitySelector.from(requested))
                         .build();
                 videoCapture = new VideoCapture.Builder<>(recorder)
                         .setTargetRotation(targetRotation)
@@ -648,6 +648,8 @@ public class CameraActivity extends ComponentActivity {
                         .build();
                 imageCapture = new ImageCapture.Builder()
                         .setTargetRotation(targetRotation)
+                        // Never mirror saved stills from the front camera.
+                        .setMirrorMode(ImageCapture.MIRROR_MODE_OFF)
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                         .setResolutionSelector(new ResolutionSelector.Builder()
                                 .setAspectRatioStrategy(ars)
@@ -908,7 +910,7 @@ public class CameraActivity extends ComponentActivity {
                     image.close();
                 }
                 try {
-                    PhotoProcessor.process(app, bytes, rot, r, ratio, fr, dt, front);
+                    PhotoProcessor.process(app, bytes, rot, r, ratio, fr, dt);
                     toast("Saved");
                 } catch (Throwable t) {
                     toast("Save failed: " + t.getMessage());
