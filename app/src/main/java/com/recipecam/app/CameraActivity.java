@@ -77,6 +77,7 @@ public class CameraActivity extends ComponentActivity {
     private static final String[] RATIO_LABEL = {"4:3", "3:2", "16:9", "1:1", "4:5"};
     private static final float[] RATIO = {4f / 3f, 3f / 2f, 16f / 9f, 1f, 5f / 4f};
     private static final int REQ_PERM = 11;
+    private static final int REQ_GALLERY = 12;
 
     private PreviewView previewView;
     private Preview previewUseCase;
@@ -142,12 +143,44 @@ public class CameraActivity extends ComponentActivity {
         return ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private boolean hasGalleryPermission() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return hasPerm(Manifest.permission.READ_MEDIA_IMAGES)
+                    || hasPerm(Manifest.permission.READ_MEDIA_VIDEO)
+                    || (Build.VERSION.SDK_INT >= 34 && hasPerm("android.permission.READ_MEDIA_VISUAL_USER_SELECTED"));
+        }
+        return hasPerm(Manifest.permission.READ_EXTERNAL_STORAGE);
+    }
+
+    private void openGallery() {
+        if (hasGalleryPermission()) {
+            startActivity(new Intent(this, MediaViewerActivity.class));
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 34) {
+            ActivityCompat.requestPermissions(this, new String[]{
+                    Manifest.permission.READ_MEDIA_IMAGES,
+                    Manifest.permission.READ_MEDIA_VIDEO,
+                    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+            }, REQ_GALLERY);
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            ActivityCompat.requestPermissions(this, new String[]{
+                    Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO
+            }, REQ_GALLERY);
+        } else {
+            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, REQ_GALLERY);
+        }
+    }
+
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
         if (code == REQ_PERM) {
             if (hasPerm(Manifest.permission.CAMERA)) startProvider();
             else Toast.makeText(this, "Camera permission needed", Toast.LENGTH_LONG).show();
+        } else if (code == REQ_GALLERY) {
+            if (hasGalleryPermission()) startActivity(new Intent(CameraActivity.this, MediaViewerActivity.class));
+            else Toast.makeText(this, "Gallery access is needed to browse your camera roll", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -434,7 +467,7 @@ public class CameraActivity extends ComponentActivity {
         recipeBtn.setText("MEDIA");
         recipeBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (!busy()) startActivity(new Intent(CameraActivity.this, MediaViewerActivity.class));
+                if (!busy()) openGallery();
             }
         });
         row.addView(recipeBtn, rlp);
@@ -468,12 +501,34 @@ public class CameraActivity extends ComponentActivity {
         buildFilmStrip();
         LinearLayout.LayoutParams filmLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 44));
         filmLp.bottomMargin = Ui.dp(this, 4);
-        bottom.addView(filmStrip, filmLp);
+        filmStrip.setVisibility(View.GONE);
+        LinearLayout zoomPresets = new LinearLayout(this);
+        zoomPresets.setOrientation(LinearLayout.HORIZONTAL);
+        zoomPresets.setGravity(Gravity.CENTER);
+        zoomPresets.setPadding(0, Ui.dp(this, 5), 0, Ui.dp(this, 7));
+        for (final float z : new float[]{0.6f, 1f, 2f, 5f}) {
+            TextView preset = chip(z == 1f ? "1×" : String.format(java.util.Locale.US, "%.1f×", z));
+            preset.setTextSize(14);
+            LinearLayout.LayoutParams zp = new LinearLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 36));
+            zp.setMargins(Ui.dp(this, 5), 0, Ui.dp(this, 5), 0);
+            zoomPresets.addView(preset, zp);
+            preset.setOnClickListener(v -> setZoomPreset(z));
+        }
+        bottom.addView(zoomPresets);
         bottom.addView(row, new LinearLayout.LayoutParams(-1, -2));
         bottom.addView(modes, modesLp);
 
         root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
+    }
+
+    private void setZoomPreset(float wanted) {
+        if (camera == null) return;
+        androidx.camera.core.ZoomState state = camera.getCameraInfo().getZoomState().getValue();
+        if (state == null) return;
+        float actual = Math.max(state.getMinZoomRatio(), Math.min(state.getMaxZoomRatio(), wanted));
+        camera.getCameraControl().setZoomRatio(actual);
+        zoomReadout.setText(String.format(java.util.Locale.US, "%.1f×", actual));
     }
 
     private void buildFilmStrip() {
