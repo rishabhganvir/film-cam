@@ -754,7 +754,11 @@ public class CameraActivity extends ComponentActivity {
                     try { cameraLutEffect.close(); } catch (Exception ignored) { }
                     cameraLutEffect = null;
                 }
-                camera = provider.bindToLifecycle(this, sel, group.build());
+                UseCaseGroup.Builder fallback = new UseCaseGroup.Builder().addUseCase(preview);
+                if (imageCapture != null) fallback.addUseCase(imageCapture);
+                if (videoCapture != null) fallback.addUseCase(videoCapture);
+                if (vp != null) fallback.setViewPort(vp);
+                camera = provider.bindToLifecycle(this, sel, fallback.build());
                 Toast.makeText(this, "Using standard camera preview: " +
                         effectError.getMessage(), Toast.LENGTH_LONG).show();
             }
