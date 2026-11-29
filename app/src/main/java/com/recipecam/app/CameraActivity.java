@@ -580,7 +580,7 @@ public class CameraActivity extends ComponentActivity {
     private void applyPreviewFilter() {
         if (recipe == null || cameraLutEffect == null) return;
         try {
-            Effect lut = SingleColorLut.createFromCube(Lut.forRecipe(recipe).toCube());
+            Effect lut = SingleColorLut.createFromCube(Lut.forRecipe(recipe).toLinearCube());
             cameraLutEffect.setEffects(Collections.singletonList(lut));
         } catch (Exception e) {
             Toast.makeText(this, "Film preview unavailable: " + e.getMessage(),
