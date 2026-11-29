@@ -331,15 +331,12 @@ public class CameraActivity extends ComponentActivity {
         top.addView(dateBtn, blp);
         top.addView(liveBtn, blp);
         top.addView(qualityBtn, blp);
-        top.addView(galleryBtn, blp);
-        root.addView(top, new FrameLayout.LayoutParams(-1, Ui.dp(this, 56), Gravity.TOP));
+        HorizontalScrollView topScroll = new HorizontalScrollView(this);
+        topScroll.setHorizontalScrollBarEnabled(false);
+        topScroll.setFillViewport(true);
+        topScroll.addView(top, new HorizontalScrollView.LayoutParams(-2, -1));
+        root.addView(topScroll, new FrameLayout.LayoutParams(-1, Ui.dp(this, 56), Gravity.TOP));
 
-        galleryBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (busy()) return;
-                startActivity(new Intent(CameraActivity.this, MediaViewerActivity.class));
-            }
-        });
         ratioBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (busy()) return;
@@ -415,12 +412,11 @@ public class CameraActivity extends ComponentActivity {
         cinematicBtn = chip("CINEMATIC");
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-2, Ui.dp(this, 38));
         mlp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
-        modes.addView(photoBtn, mlp);
-        modes.addView(videoBtn, mlp);
-        modes.addView(cinematicBtn, mlp);
-        LinearLayout.LayoutParams modesLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 48));
-        modesLp.bottomMargin = Ui.dp(this, 10);
-        bottom.addView(modes, modesLp);
+        modes.addView(cinematicBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f));
+        modes.addView(videoBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f));
+        modes.addView(photoBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f));
+        LinearLayout.LayoutParams modesLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 42));
+        modesLp.topMargin = Ui.dp(this, 2);
         photoBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { setMode(false, false); }
         });
@@ -431,6 +427,12 @@ public class CameraActivity extends ComponentActivity {
             @Override public void onClick(View v) { setMode(true, true); }
         });
 
+        recipeBtn.setText("MEDIA");
+        recipeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (!busy()) startActivity(new Intent(CameraActivity.this, MediaViewerActivity.class));
+            }
+        });
         row.addView(recipeBtn, rlp);
         shutter = new ShutterView(this);
         shutter.setOnClickListener(new View.OnClickListener() {
@@ -450,10 +452,57 @@ public class CameraActivity extends ComponentActivity {
             }
         });
         row.addView(flipBox, new LinearLayout.LayoutParams(0, -2, 1f));
+        // Apple-style quick film strip above the shutter controls.
+        filmStrip = new HorizontalScrollView(this);
+        filmStrip.setHorizontalScrollBarEnabled(false);
+        filmStrip.setFillViewport(false);
+        filmStripRow = new LinearLayout(this);
+        filmStripRow.setOrientation(LinearLayout.HORIZONTAL);
+        filmStripRow.setGravity(Gravity.CENTER_VERTICAL);
+        filmStripRow.setPadding(Ui.dp(this, 12), Ui.dp(this, 3), Ui.dp(this, 12), Ui.dp(this, 3));
+        filmStrip.addView(filmStripRow, new HorizontalScrollView.LayoutParams(-2, -1));
+        buildFilmStrip();
+        LinearLayout.LayoutParams filmLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 44));
+        filmLp.bottomMargin = Ui.dp(this, 4);
+        bottom.addView(filmStrip, filmLp);
         bottom.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        bottom.addView(modes, modesLp);
 
         root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
+    }
+
+    private void buildFilmStrip() {
+        if (filmStripRow == null) return;
+        filmStripRow.removeAllViews();
+        TextView all = chip("ALL FILMS");
+        all.setTextSize(12);
+        all.setBackground(Ui.round(0xFF303030, Ui.dp(this, 18)));
+        LinearLayout.LayoutParams allLp = new LinearLayout.LayoutParams(-2, Ui.dp(this, 34));
+        allLp.setMargins(0, 0, Ui.dp(this, 8), 0);
+        filmStripRow.addView(all, allLp);
+        all.setOnClickListener(v -> {
+            if (!busy()) startActivity(new Intent(CameraActivity.this, FilmActivity.class));
+        });
+        List<Recipe> available = RecipeStore.all(this);
+        for (final Recipe item : available) {
+            TextView option = chip(item.shortName);
+            option.setTextSize(12);
+            boolean selected = recipe != null && recipe.id.equals(item.id);
+            option.setTextColor(selected ? Color.WHITE : 0xFFAAAAAA);
+            option.setBackground(Ui.round(selected ? 0xFF555555 : 0xFF252525,
+                    Ui.dp(this, 18)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Ui.dp(this, 34));
+            lp.setMargins(0, 0, Ui.dp(this, 7), 0);
+            filmStripRow.addView(option, lp);
+            option.setOnClickListener(v -> {
+                if (busy()) return;
+                recipe = item;
+                Prefs.setRecipeId(CameraActivity.this, item.id);
+                applyPreviewFilter();
+                buildFilmStrip();
+            });
+        }
     }
 
     private boolean isPortraitUi() {
@@ -520,6 +569,7 @@ public class CameraActivity extends ComponentActivity {
         lockBtn.setTextColor(exposureLocked ? Ui.GOLD : 0xFF9E9E9E);
 
         applyPreviewFilter();
+        buildFilmStrip();
         if (zoomBar != null) zoomBar.setVisibility(View.VISIBLE);
         if (exposureBar != null) exposureBar.setVisibility(View.VISIBLE);
         bindIfNeeded();
