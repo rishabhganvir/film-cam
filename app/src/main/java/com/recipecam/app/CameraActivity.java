@@ -464,8 +464,8 @@ public class CameraActivity extends ComponentActivity {
         dateBtn.setAlpha(videoMode ? 0.35f : 1f);
         liveBtn.setVisibility(videoMode ? View.GONE : View.VISIBLE);
         qualityBtn.setVisibility(videoMode ? View.VISIBLE : View.GONE);
-        qualityBtn.setText(video4k ? "4K 30" : "1080 STAB");
-        qualityBtn.setTextColor(video4k ? Ui.GOLD : Color.WHITE);
+        qualityBtn.setText(front ? "1080 FRONT" : (video4k ? "4K 30" : "1080 STAB"));
+        qualityBtn.setTextColor(video4k && !front ? Ui.GOLD : Color.WHITE);
         liveBtn.setText(livePhotoOn ? "LIVE ON" : "LIVE OFF");
         liveBtn.setTextColor(livePhotoOn ? Ui.GOLD : 0xFF9E9E9E);
         toggleStyle(photoBtn, !videoMode);
