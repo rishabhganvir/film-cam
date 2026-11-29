@@ -41,6 +41,47 @@ public final class RecipeLibrary {
                 .grain(2, false).chrome(1, 0).dr(2).tone(-1.5f, 0.5f).color(3).wb(5500, 4, -5).clarity(-2)
                 .info("Fuji X Weekly X-Trans V settings: Classic Chrome, DR400, Daylight +4R/-5B, Color +3, Highlight -1.5, Shadow +0.5, Clarity -2. RecipeCam look approximation. Compatible source recipe: X-Trans V and selected X-Trans IV models.", "Fuji X Weekly, X-Trans V | Warm, Summer, Everyday", 0xFFFFB74D));
 
+        // ---------- FUJI X WEEKLY-INSPIRED X-TRANS V COLLECTION ----------
+        // These are phone-renderer interpretations of named Fuji X Weekly recipes.
+        // The iQOO Z9 is not a Fujifilm camera; sensor labels identify the source recipe,
+        // not a hardware compatibility requirement. RecipeCam cannot reproduce Fuji JPEG processing exactly.
+        l.add(new Recipe("portra400v2_xtransv", "Kodak Portra 400 v2", "Portra 400 v2", Cat.NATURAL, FilmSim.CLASSIC_CHROME)
+                .grain(1, false).chrome(1, 0).dr(1).tone(-1.5f, -1).color(1).wb(5600, 2, -3).clarity(-2)
+                .info("Fuji X Weekly X-Trans V source recipe. Warm, soft portrait color with gentle contrast. RecipeCam phone-renderer adaptation; not an exact Fujifilm JPEG match.", "Fuji X Weekly-inspired, X-Trans V source | Portrait, Everyday", 0xFFD9A06F));
+        l.add(new Recipe("vibrant_arizona_xtransv", "Vibrant Arizona", "Arizona", Cat.VIVID, FilmSim.CLASSIC_CHROME)
+                .grain(1, false).chrome(2, 1).dr(1).tone(0.5f, 1).color(3).wb(5600, 2, -3).clarity(1)
+                .info("Fuji X Weekly X-Trans IV/V source look. Bold sunlit color, warm earth and punchy skies. Adapted for RecipeCam.", "Fuji X Weekly-inspired, X-Trans IV/V source | Travel, Architecture", 0xFFDC8C32));
+        l.add(new Recipe("fujicolor_film_xtransv", "Fujicolor Film", "Fujicolor", Cat.NATURAL, FilmSim.REALA_ACE)
+                .grain(1, false).chrome(1, 0).dr(1).tone(-1, -0.5f).color(1).wb(5400, 1, -1).clarity(-1)
+                .info("Fuji X Weekly X-Trans V source look. Balanced consumer-film color with soft greens and natural skin. RecipeCam adaptation.", "Fuji X Weekly-inspired, X-Trans V source | Everyday, Portrait", 0xFF8EAD83));
+        l.add(new Recipe("pacific_blues_xtransv", "Pacific Blues", "Pacific Blues", Cat.CLASSIC, FilmSim.CLASSIC_NEG)
+                .grain(1, false).chrome(2, 2).dr(1).tone(0, 0.5f).color(2).wb(5600, -2, 3).clarity(1)
+                .info("Fuji X Weekly X-Trans V source look. Cool ocean blues, crisp contrast and lively coastal color. RecipeCam adaptation.", "Fuji X Weekly-inspired, X-Trans V source | Coast, Travel", 0xFF2999C7));
+        l.add(new Recipe("reggies_superia_xtransv", "Reggie's Superia", "Superia", Cat.CLASSIC, FilmSim.CLASSIC_NEG)
+                .grain(1, false).chrome(1, 1).dr(1).tone(0, 1).color(2).wb(5200, -2, 2).clarity(0)
+                .info("Reggie Ballesteros's Fuji X Weekly X-Trans IV/V source look. Punchy greens, cool shadows and snapshot energy. RecipeCam adaptation.", "Fuji X Weekly-inspired, X-Trans IV/V source | Street, Everyday", 0xFF5A9B65));
+        l.add(new Recipe("portra800v3_xtransv", "Kodak Portra 800 v3", "Portra 800", Cat.NATURAL, FilmSim.CLASSIC_CHROME)
+                .grain(2, false).chrome(1, 0).dr(2).tone(-1, -0.5f).color(1).wb(5600, 2, -2).clarity(-1)
+                .info("Fuji X Weekly X-Trans IV/V source look. Warm, slightly grainy negative-film color for daylight and portraits. RecipeCam adaptation.", "Fuji X Weekly-inspired, X-Trans IV/V source | Portrait, Summer", 0xFFCC9569));
+        l.add(new Recipe("cinestill400d_xtransv", "CineStill 400D", "400D", Cat.CINEMA, FilmSim.ETERNA)
+                .grain(1, false).chrome(1, 1).dr(1).tone(-0.5f, 0.5f).color(1).wb(5600, 1, -1).clarity(-1)
+                .info("Fuji X Weekly X-Trans V source look. Soft daylight cinema color with restrained saturation and warm highlights. RecipeCam adaptation.", "Fuji X Weekly-inspired, X-Trans V source | Cinema, Daylight", 0xFFB97855));
+        l.add(new Recipe("vision3_250d_xtransv", "Kodak Vision3 250D v2", "Vision3 250D", Cat.CINEMA, FilmSim.ETERNA)
+                .grain(1, false).chrome(1, 0).dr(2).tone(-1, -0.5f).color(0).wb(5600, 1, -2).clarity(-2).fade(0.008f)
+                .info("Fuji X Weekly X-Trans V source look. Gentle daylight motion-picture negative with smooth highlights. RecipeCam adaptation.", "Fuji X Weekly-inspired, X-Trans V source | Cinema, Daylight", 0xFF8C9D83));
+        l.add(new Recipe("superia100_xtransv", "Fujicolor Superia 100", "Superia 100", Cat.CLASSIC, FilmSim.CLASSIC_NEG)
+                .grain(1, false).chrome(1, 1).dr(1).tone(-0.5f, 0.5f).color(1).wb(5400, -1, 1).clarity(0)
+                .info("Fuji X Weekly X-Trans V source look. Clean consumer negative with cool greens and moderate contrast. RecipeCam adaptation.", "Fuji X Weekly-inspired, X-Trans V source | Street, Everyday", 0xFF68A58A));
+        l.add(new Recipe("agfa_ultra100_xtransv", "Agfa Ultra 100 v2", "Agfa Ultra", Cat.VIVID, FilmSim.VELVIA)
+                .grain(1, false).chrome(2, 1).dr(1).tone(0.5f, 1).color(3).wb(5600, 1, -2).clarity(1)
+                .info("Fuji X Weekly X-Trans V source look. Vivid, high-energy color with bright greens and strong reds. RecipeCam adaptation.", "Fuji X Weekly-inspired, X-Trans V source | Nature, Travel", 0xFFDB6B43));
+        l.add(new Recipe("fujifilm_negative_xtransv", "Fujifilm Negative", "Fuji Negative", Cat.NATURAL, FilmSim.REALA_ACE)
+                .grain(1, false).chrome(1, 0).dr(1).tone(-1, 0).color(1).wb(5400, 0, 1).clarity(-1)
+                .info("Fuji X Weekly X-Trans V source look using Reala Ace. Subtle negative-film color with natural skin and calm contrast. RecipeCam adaptation.", "Fuji X Weekly-inspired, X-Trans V source | Everyday, Portrait", 0xFF7F9D8B));
+        l.add(new Recipe("kodak_tri_x_xtransv", "Kodak Tri-X 400 · X-Trans V", "Tri-X 400 V", Cat.BW, FilmSim.ACROS)
+                .grain(2, true).tone(2, 1.5f).clarity(2).fade(0.005f)
+                .info("Anders Lindborg's Fuji X Weekly source recipe, compatible with X-Trans III/IV/V cameras. RecipeCam adaptation of its grainy, contrast-rich monochrome look.", "Fuji X Weekly-inspired, X-Trans III/IV/V source | Street, Documentary", 0xFF616161));
+
         // ---------- NATURAL ----------
         l.add(new Recipe("provia", "Provia", "Provia", Cat.NATURAL, FilmSim.PROVIA)
                 .info("Fujifilm Provia. Standard, balanced color and contrast.", "Natural, Standard | Everyday", 0xFF607D8B));
