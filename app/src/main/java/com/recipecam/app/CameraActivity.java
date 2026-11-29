@@ -628,6 +628,10 @@ public class CameraActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
+        if (cameraLutEffect != null) {
+            try { cameraLutEffect.close(); } catch (Exception ignored) { }
+            cameraLutEffect = null;
+        }
         super.onDestroy();
         worker.shutdown();
     }
@@ -719,32 +723,41 @@ public class CameraActivity extends ComponentActivity {
                         .build();
                 
             }
-            // Attach the 3D LUT inside CameraX itself. Preview and encoded video
-            // now share the same GPU effect; photos use the same LUT in PhotoProcessor.
+            // Attach one shared 3D LUT to preview and video. If the GPU effect
+            // cannot initialize on this device, keep the camera usable without it.
             if (cameraLutEffect != null) {
                 try { cameraLutEffect.close(); } catch (Exception ignored) { }
                 cameraLutEffect = null;
             }
-            cameraLutEffect = new Media3Effect(this,
-                    CameraEffect.PREVIEW | CameraEffect.VIDEO_CAPTURE,
-                    ContextCompat.getMainExecutor(this),
-                    new androidx.core.util.Consumer<Throwable>() {
-                        @Override public void accept(Throwable error) {
-                            Toast.makeText(CameraActivity.this,
-                                    "Camera filter error: " + error.getMessage(),
-                                    Toast.LENGTH_LONG).show();
-                        }
-                    });
-            cameraLutEffect.setEffects(Collections.singletonList(
-                    SingleColorLut.createFromCube(Lut.forRecipe(recipe).toCube())));
-            UseCaseGroup.Builder group = new UseCaseGroup.Builder()
-                    .addUseCase(preview);
+            UseCaseGroup.Builder group = new UseCaseGroup.Builder().addUseCase(preview);
             if (imageCapture != null) group.addUseCase(imageCapture);
             if (videoCapture != null) group.addUseCase(videoCapture);
             androidx.camera.core.ViewPort vp = previewView.getViewPort();
             if (vp != null) group.setViewPort(vp);
-            group.addEffect(cameraLutEffect);
-            camera = provider.bindToLifecycle(this, sel, group.build());
+            try {
+                cameraLutEffect = new Media3Effect(this,
+                        CameraEffect.PREVIEW | CameraEffect.VIDEO_CAPTURE,
+                        ContextCompat.getMainExecutor(this),
+                        new androidx.core.util.Consumer<Throwable>() {
+                            @Override public void accept(Throwable error) {
+                                Toast.makeText(CameraActivity.this,
+                                        "Camera filter error: " + error.getMessage(),
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        });
+                cameraLutEffect.setEffects(Collections.singletonList(
+                        SingleColorLut.createFromCube(Lut.forRecipe(recipe).toCube())));
+                group.addEffect(cameraLutEffect);
+                camera = provider.bindToLifecycle(this, sel, group.build());
+            } catch (Exception effectError) {
+                if (cameraLutEffect != null) {
+                    try { cameraLutEffect.close(); } catch (Exception ignored) { }
+                    cameraLutEffect = null;
+                }
+                camera = provider.bindToLifecycle(this, sel, group.build());
+                Toast.makeText(this, "Using standard camera preview: " +
+                        effectError.getMessage(), Toast.LENGTH_LONG).show();
+            }
 
             exposureLocked = false;
             updateExposureLabel();
