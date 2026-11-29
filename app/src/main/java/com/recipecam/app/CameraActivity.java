@@ -83,7 +83,7 @@ public class CameraActivity extends ComponentActivity {
     private FrameLayout previewBox;
     private View flashView;
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
-    private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn, cinematicBtn, qualityBtn, galleryBtn;
+    private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn, cinematicBtn, qualityBtn, galleryBtn, focusBtn;
     private View focusBox, cinematicTopBar, cinematicBottomBar;
     private RatioOverlay ratioOverlay;
     private VerticalControlBar zoomBar, exposureBar;
@@ -155,11 +155,12 @@ public class CameraActivity extends ComponentActivity {
     private TextView chip(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(14);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextSize(13);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTextColor(Color.WHITE);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
-        t.setBackground(Ui.round(0x33FFFFFF, Ui.dp(this, 18)));
+        t.setPadding(Ui.dp(this, 13), 0, Ui.dp(this, 13), 0);
+        t.setBackground(Ui.round(0x55222222, Ui.dp(this, 22)));
         return t;
     }
 
@@ -253,11 +254,14 @@ public class CameraActivity extends ComponentActivity {
         exposureBtn = chip("EV 0.0");
         lockBtn = chip("AE LOCK");
         shutterSpeedBtn = chip("SHUTTER AUTO");
+        focusBtn = chip("FOCUS AUTO");
         LinearLayout.LayoutParams controlLp = new LinearLayout.LayoutParams(-2, Ui.dp(this, 34));
         controlLp.setMargins(Ui.dp(this, 5), 0, Ui.dp(this, 5), 0);
         controlStrip.addView(exposureBtn, controlLp);
         controlStrip.addView(lockBtn, controlLp);
         controlStrip.addView(shutterSpeedBtn, controlLp);
+        controlStrip.addView(focusBtn, controlLp);
+        focusBtn.setOnClickListener(v -> showManualFocusControl());
         FrameLayout.LayoutParams cslp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
         cslp.topMargin = Ui.dp(this, 58);
         previewBox.addView(controlStrip, cslp);
@@ -552,6 +556,7 @@ public class CameraActivity extends ComponentActivity {
         recipeBtn.setText("FILM");
         shutter.setVideo(videoMode);
         shutterSpeedBtn.setVisibility(videoMode && !cinematicMode ? View.VISIBLE : View.GONE);
+        focusBtn.setVisibility(videoMode ? View.VISIBLE : View.GONE);
         if (cinematicMode) {
             ratioBtn.setText("2.39:1");
             frameBtn.setAlpha(0.35f);
@@ -714,7 +719,7 @@ public class CameraActivity extends ComponentActivity {
                         .build();
                 imageCapture = new ImageCapture.Builder()
                         .setTargetRotation(targetRotation)
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                         .setResolutionSelector(new ResolutionSelector.Builder()
                                 .setAspectRatioStrategy(ars)
                                 .setResolutionStrategy(new ResolutionStrategy(bound,
@@ -927,6 +932,55 @@ public class CameraActivity extends ComponentActivity {
                 Camera2CameraControl.from(camera.getCameraControl()).setCaptureRequestOptions(options);
             }
         } catch (Exception ignored) { }
+    }
+
+    /** Manual lens focus for deliberate subject selection while recording. */
+    private void showManualFocusControl() {
+        if (camera == null || !videoMode) return;
+        Float minDistance = Camera2CameraInfo.from(camera.getCameraInfo())
+                .getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+        if (minDistance == null || minDistance <= 0f) {
+            Toast.makeText(this, "Manual focus isn't exposed by this camera", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Camera2CameraControl control = Camera2CameraControl.from(camera.getCameraControl());
+        final TextView value = new TextView(this);
+        value.setTextColor(Color.WHITE);
+        value.setTextSize(15);
+        value.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 4));
+        final SeekBar bar = new SeekBar(this);
+        bar.setMax(1000);
+        bar.setProgress(0);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
+        box.addView(value);
+        box.addView(bar);
+        value.setText("Focus: infinity");
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                float diopters = minDistance * progress / 1000f;
+                CaptureRequestOptions opts = new CaptureRequestOptions.Builder()
+                        .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                        .setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, diopters)
+                        .build();
+                control.setCaptureRequestOptions(opts);
+                value.setText(progress == 0 ? "Focus: infinity" :
+                        String.format(java.util.Locale.US, "Focus: %.2f D", diopters));
+                focusBtn.setText(progress == 0 ? "FOCUS ∞" : String.format(java.util.Locale.US, "FOCUS %.1f", diopters));
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+        });
+        new AlertDialog.Builder(this).setTitle("Manual focus").setView(box)
+                .setNeutralButton("AUTO FOCUS", (d, w) -> {
+                    CaptureRequestOptions opts = new CaptureRequestOptions.Builder()
+                            .setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE,
+                                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO).build();
+                    control.setCaptureRequestOptions(opts);
+                    focusBtn.setText("FOCUS AUTO");
+                })
+                .setPositiveButton("Done", null).show();
     }
 
     private void showVideoExposureSettings() {
