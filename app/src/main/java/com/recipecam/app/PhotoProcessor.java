@@ -37,7 +37,7 @@ final class PhotoProcessor {
         BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, o);
         int longSide = Math.max(o.outWidth, o.outHeight);
         int ss = 1;
-        while (longSide / ss > 4200) ss *= 2;
+        while (longSide / ss > 6000) ss *= 2;
         o = new BitmapFactory.Options();
         o.inSampleSize = ss;
         o.inPreferredConfig = Bitmap.Config.ARGB_8888;
@@ -151,7 +151,7 @@ final class PhotoProcessor {
         cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
         cv.put(MediaStore.Images.Media.DATE_ADDED, System.currentTimeMillis() / 1000);
         if (Build.VERSION.SDK_INT >= 29) {
-            cv.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/RecipeCam");
+            cv.put(MediaStore.Images.Media.RELATIVE_PATH, "DCIM/Camera");
             cv.put(MediaStore.Images.Media.IS_PENDING, 1);
         } else {
             File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "RecipeCam");
