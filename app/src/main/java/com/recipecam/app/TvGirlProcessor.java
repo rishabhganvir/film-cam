@@ -40,7 +40,7 @@ final class TvGirlProcessor {
             InputImage input = InputImage.fromBitmap(bitmap, 0);
             SegmentationMask mask = Tasks.await(segmenter.process(input), 30, TimeUnit.SECONDS);
             List<Face> faces = Tasks.await(detector.process(input), 30, TimeUnit.SECONDS);
-            FloatBuffer probabilities = mask.getBuffer();
+            FloatBuffer probabilities = mask.getBuffer().order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();
             int mw = mask.getWidth(), mh = mask.getHeight();
             if (mw <= 0 || mh <= 0 || faces == null || faces.isEmpty()) {
                 boolean soloBlue = context.getSharedPreferences("tv_girl", Context.MODE_PRIVATE).getBoolean("solo_blue", true);
@@ -72,7 +72,6 @@ final class TvGirlProcessor {
         if (mw <= 0 || mh <= 0 || mask == null) throw new IllegalStateException("Person mask unavailable");
         int[] pixels = new int[w * h];
         bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
-        boolean soloBlue = bitmap.getConfig() != null; // stable default: blue for one detected person
         for (int y = 0; y < h; y++) {
             int my = Math.min(mh - 1, (int)((long)y * mh / h));
             for (int x = 0; x < w; x++) {
