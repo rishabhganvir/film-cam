@@ -629,6 +629,12 @@ public class CameraActivity extends ComponentActivity {
      * live preview/video pipeline. No 4x5 color-matrix approximation. */
     private void applyPreviewFilter() {
         if (recipe == null || cameraLutEffect == null) return;
+        // TV Girl uses person segmentation in the still-photo renderer; never
+        // apply a misleading whole-frame LUT to the live preview/video.
+        if (recipe.tvGirl) {
+            cameraLutEffect.setEffects(Collections.<Effect>emptyList());
+            return;
+        }
         try {
             Effect lut = SingleColorLut.createFromCube(Lut.forRecipe(recipe).toLinearCube());
             cameraLutEffect.setEffects(Collections.singletonList(lut));
