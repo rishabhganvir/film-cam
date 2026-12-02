@@ -361,7 +361,18 @@ public class FilmActivity extends Activity {
         heart.setImageResource(isFav(selected) ? R.drawable.ic_heart_filled : R.drawable.ic_heart);
         if (isFav(selected)) heart.clearColorFilter(); else heart.setColorFilter(Color.WHITE);
         int[] px = scene.clone();
-        Lut.forRecipe(selected).apply(px, 0, px.length);
+        if (selected.tvGirl) {
+            // Illustrative split-tone swatch only; actual capture uses person masks.
+            for (int y = 0; y < SH; y++) for (int x = 0; x < SW; x++) {
+                int i = y * SW + x, p = px[i];
+                float lum = (0.2126f * ((p >> 16) & 255) + 0.7152f * ((p >> 8) & 255) + 0.0722f * (p & 255)) / 255f;
+                float shade = (float)Math.pow(lum, 0.82);
+                px[i] = x < SW / 2 ? Color.rgb((int)(shade * 5), (int)(shade * 70), (int)(shade * 255))
+                        : Color.rgb((int)(shade * 255), (int)(shade * 8), (int)(shade * 145));
+            }
+        } else {
+            Lut.forRecipe(selected).apply(px, 0, px.length);
+        }
         float amp = selected.grain == 1 ? 0.022f : (selected.grain == 2 ? 0.045f : 0f);
         if (amp > 0f) Grain.apply(px, SW, 0, SH, amp, selected.grainLarge ? 2.5f : 1.3f, 5);
         hero.setImageBitmap(Bitmap.createBitmap(px, SW, SH, Bitmap.Config.ARGB_8888));
