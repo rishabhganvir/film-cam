@@ -17,6 +17,8 @@ import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions;
 
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -41,7 +43,8 @@ final class TvGirlProcessor {
             FloatBuffer probabilities = mask.getBuffer();
             int mw = mask.getWidth(), mh = mask.getHeight();
             if (mw <= 0 || mh <= 0 || faces == null || faces.isEmpty()) {
-                tintForeground(bitmap, probabilities, mw, mh, null);
+                boolean soloBlue = context.getSharedPreferences("tv_girl", Context.MODE_PRIVATE).getBoolean("solo_blue", true);
+            tintForeground(bitmap, probabilities, mw, mh, null, soloBlue);
                 return;
             }
             List<float[]> centers = new ArrayList<>();
@@ -50,7 +53,11 @@ final class TvGirlProcessor {
                 centers.add(new float[]{(b.left + b.right) * 0.5f / bitmap.getWidth(),
                         (b.top + b.bottom) * 0.5f / bitmap.getHeight()});
             }
-            tintForeground(bitmap, probabilities, mw, mh, centers);
+            Collections.sort(centers, new Comparator<float[]>() {
+                @Override public int compare(float[] a, float[] b) { return Float.compare(a[0], b[0]); }
+            });
+            boolean soloBlue = context.getSharedPreferences("tv_girl", Context.MODE_PRIVATE).getBoolean("solo_blue", true);
+            tintForeground(bitmap, probabilities, mw, mh, centers, soloBlue);
         } catch (Exception e) {
             throw new IllegalStateException("TV Girl person detection failed. Try again in a moment.", e);
         } finally {
@@ -60,7 +67,7 @@ final class TvGirlProcessor {
     }
 
     private static void tintForeground(Bitmap bitmap, FloatBuffer mask, int mw, int mh,
-                                       List<float[]> centers) {
+                                       List<float[]> centers, boolean soloBlue) {
         int w = bitmap.getWidth(), h = bitmap.getHeight();
         if (mw <= 0 || mh <= 0 || mask == null) throw new IllegalStateException("Person mask unavailable");
         int[] pixels = new int[w * h];
