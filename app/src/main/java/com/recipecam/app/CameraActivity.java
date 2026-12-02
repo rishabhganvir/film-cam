@@ -1139,6 +1139,10 @@ public class CameraActivity extends ComponentActivity {
     }
 
     private void toggleRecording() {
+        if (recipe != null && recipe.tvGirl) {
+            if (videoMode) toast("TV Girl currently works on still photos only.");
+            return;
+        }
         if (recording != null) {
             recording.stop();
             return;
