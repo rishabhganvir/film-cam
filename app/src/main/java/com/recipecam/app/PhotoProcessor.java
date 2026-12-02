@@ -60,6 +60,8 @@ final class PhotoProcessor {
             src = corrected;
         }
 
+        if (recipe.tvGirl) TvGirlProcessor.apply(ctx, src);
+
         final int W = src.getWidth(), H = src.getHeight();
         boolean land = W >= H;
         float cur = land ? (float) W / H : (float) H / W;
@@ -80,7 +82,7 @@ final class PhotoProcessor {
         final Bitmap result = Bitmap.createBitmap(cw + 2 * b, ch + 2 * b, Bitmap.Config.ARGB_8888);
         if (frame) result.eraseColor(Color.WHITE);
 
-        final Lut lut = Lut.forRecipe(recipe);
+        final Lut lut = recipe.tvGirl ? null : Lut.forRecipe(recipe);
         final float amp = recipe.grain == 1 ? 0.022f : (recipe.grain == 2 ? 0.045f : 0f);
         final float cell = Math.max(1.2f, Math.max(cw, ch) / 2600f * (recipe.grainLarge ? 2.4f : 1.2f));
         final int seed = (int) (System.nanoTime() & 0xFFFF);
@@ -103,7 +105,7 @@ final class PhotoProcessor {
                         synchronized (fsrc) {
                             fsrc.getPixels(buf, 0, fcw, cx, cy + sy, fcw, rows);
                         }
-                        lut.apply(buf, 0, buf.length);
+                        if (lut != null) lut.apply(buf, 0, buf.length);
                         if (amp > 0f) Grain.apply(buf, fcw, sy, rows, amp, cell, seed);
                         synchronized (result) {
                             result.setPixels(buf, 0, fcw, fb, fb + sy, fcw, rows);
