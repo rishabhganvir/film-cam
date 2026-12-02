@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 /** Person-aware TV Girl split tone. Runs on captured stills, with a reduced analysis copy. */
 final class TvGirlProcessor {
     private static final String TAG = "TvGirlProcessor";
-    private static final int MAX_ANALYSIS_EDGE = 1280;
+    private static final int MAX_ANALYSIS_EDGE = 1024;
 
     private TvGirlProcessor() {}
 
@@ -35,6 +35,7 @@ final class TvGirlProcessor {
         int originalW = bitmap.getWidth();
         int originalH = bitmap.getHeight();
         float scale = Math.min(1f, MAX_ANALYSIS_EDGE / (float)Math.max(originalW, originalH));
+        String stage = "analysis image setup";
         Bitmap analysis = bitmap;
         if (scale < 1f) {
             int aw = Math.max(256, Math.round(originalW * scale));
@@ -45,20 +46,24 @@ final class TvGirlProcessor {
         Segmenter segmenter = Segmentation.getClient(
                 new SelfieSegmenterOptions.Builder()
                         .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
-                        .enableRawSizeMask()
                         .build());
         FaceDetector detector = FaceDetection.getClient(
                 new FaceDetectorOptions.Builder()
                         .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
                         .build());
         try {
+            stage = "ML Kit input creation";
             InputImage input = InputImage.fromBitmap(analysis, 0);
             // First-use initialization and slower mid-range devices can take longer
             // than a normal warm inference. Keep this off the UI thread.
+            stage = "person segmentation inference";
             SegmentationMask result = Tasks.await(segmenter.process(input), 60, TimeUnit.SECONDS);
+            if (result == null) throw new IllegalStateException("ML Kit returned no mask");
+            stage = "person mask validation";
             ByteBuffer mask = result.getBuffer().order(ByteOrder.nativeOrder());
             int mw = result.getWidth(), mh = result.getHeight();
 
+            stage = "face detection";
             List<float[]> centers = null;
             try {
                 List<Face> faces = Tasks.await(detector.process(input), 30, TimeUnit.SECONDS);
@@ -81,15 +86,21 @@ final class TvGirlProcessor {
                 Log.w(TAG, "Face detection unavailable; using solo tint", faceError);
             }
 
+            stage = "person tint rendering";
             boolean soloBlue = context.getSharedPreferences("tv_girl", Context.MODE_PRIVATE)
                     .getBoolean("solo_blue", true);
             tintForeground(bitmap, mask, mw, mh, centers, soloBlue);
         } catch (Exception e) {
-            Log.e(TAG, "TV Girl segmentation failed", e);
-            String reason = e.getCause() != null && e.getCause().getMessage() != null
-                    ? e.getCause().getMessage() : e.getMessage();
-            throw new IllegalStateException("TV Girl segmentation failed: "
-                    + (reason == null ? e.getClass().getSimpleName() : reason), e);
+            Log.e(TAG, "TV Girl failed at stage: " + stage, e);
+            StringBuilder detail = new StringBuilder(stage).append(" [")
+                    .append(e.getClass().getSimpleName()).append("]: ").append(e.toString());
+            Throwable cause = e.getCause();
+            int depth = 0;
+            while (cause != null && cause != e && depth++ < 3) {
+                detail.append(" | caused by ").append(cause.toString());
+                cause = cause.getCause();
+            }
+            throw new IllegalStateException("TV Girl failed at " + detail, e);
         } finally {
             try { segmenter.close(); } catch (Exception ignored) {}
             try { detector.close(); } catch (Exception ignored) {}
@@ -100,8 +111,10 @@ final class TvGirlProcessor {
     private static void tintForeground(Bitmap bitmap, ByteBuffer mask, int mw, int mh,
                                        List<float[]> centers, boolean soloBlue) {
         int w = bitmap.getWidth(), h = bitmap.getHeight();
-        if (mw <= 0 || mh <= 0 || mask == null || mask.capacity() < mw * mh * 4)
-            throw new IllegalStateException("Person mask was empty or invalid");
+        long requiredBytes = (long) mw * (long) mh * 4L;
+        if (mw <= 0 || mh <= 0 || mask == null || requiredBytes > mask.capacity())
+            throw new IllegalStateException("Invalid person mask: " + mw + "x" + mh
+                    + ", bytes=" + (mask == null ? -1 : mask.capacity()));
 
         int[] pixels = new int[w * h];
         bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
