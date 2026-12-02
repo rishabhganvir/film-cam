@@ -90,6 +90,13 @@ public class FilmActivity extends Activity {
         hero = new ImageView(this);
         hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
         heroBox.addView(hero, new FrameLayout.LayoutParams(-1, -1));
+        hero.setOnClickListener(v -> {
+            if (!selected.tvGirl) return;
+            android.content.SharedPreferences prefs = getSharedPreferences("tv_girl", MODE_PRIVATE);
+            boolean blue = !prefs.getBoolean("solo_blue", true);
+            prefs.edit().putBoolean("solo_blue", blue).apply();
+            Toast.makeText(FilmActivity.this, "Solo tint: " + (blue ? "BLUE" : "PINK"), Toast.LENGTH_SHORT).show();
+        });
         View grad = new View(this);
         GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0xDD000000});
         grad.setBackground(gd);
