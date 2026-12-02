@@ -146,6 +146,9 @@ public final class RecipeLibrary {
                 .info("Motion picture negative. Soft highlights, cool tungsten tone.", "Cinema, Soft | Video, Night", 0xFF5C6BC0));
 
         // ---------- B&W / SPECIAL ----------
+        l.add(new Recipe("tv_girl", "TV Girl", "TV Girl", Cat.BW, FilmSim.PROVIA)
+                .tvGirl()
+                .info("Person-aware electric blue and hot-pink split tone. Multiple detected people are separated by face position; one person uses your selected solo tint. Photo capture only for now.", "Special, Split Tone | Portrait, Night, Friends", 0xFFE91E8C));
         l.add(new Recipe("acros", "Acros", "Acros", Cat.BW, FilmSim.ACROS)
                 .grain(1, false)
                 .info("Fujifilm Acros. Fine tonal black and white.", "B&W, Fine | Street, Portrait", 0xFF78909C));
