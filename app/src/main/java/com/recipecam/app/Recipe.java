@@ -27,6 +27,7 @@ public final class Recipe {
     public float clarity = 0;
     public float fade = 0;         // extra black lift
     public Lut customLut = null;   // imported .cube
+    public boolean tvGirl = false; // person-aware blue/pink split-tone effect
 
     public Recipe(String id, String name, String shortName, Cat cat, FilmSim base) {
         this.id = id; this.name = name; this.shortName = shortName; this.cat = cat; this.base = base;
@@ -40,6 +41,7 @@ public final class Recipe {
     public Recipe wb(int k, int r, int b) { wbK = k; wbR = r; wbB = b; return this; }
     public Recipe clarity(float c) { clarity = c; return this; }
     public Recipe fade(float f) { fade = f; return this; }
+    public Recipe tvGirl() { tvGirl = true; return this; }
 
     public String filmLabel() {
         return customLut != null ? "Custom LUT" : "Fujifilm " + base.label;
