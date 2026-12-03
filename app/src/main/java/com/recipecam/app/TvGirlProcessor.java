@@ -119,13 +119,17 @@ final class TvGirlProcessor {
         int[] pixels = new int[w * h];
         bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
         for (int y = 0; y < h; y++) {
-            int my = Math.min(mh - 1, (int)((long)y * mh / h));
+            float maskY = ((y + 0.5f) * mh / h) - 0.5f;
             for (int x = 0; x < w; x++) {
-                int mx = Math.min(mw - 1, (int)((long)x * mw / w));
-                float confidence = mask.getFloat((my * mw + mx) * 4);
+                float maskX = ((x + 0.5f) * mw / w) - 0.5f;
+                float confidence = sampleMask(mask, mw, mh, maskX, maskY);
                 int i = y * w + x, p = pixels[i];
-                float nx = x / (float)w, ny = y / (float)h;
+                float nx = (x + 0.5f) / w;
+                float ny = (y + 0.5f) / h;
+
+                // Assign each detected subject a consistent colour, left to right.
                 boolean blue = soloBlue;
+                float pinkMix = soloBlue ? 0f : 1f;
                 if (centers != null && centers.size() > 1) {
                     float best = Float.MAX_VALUE;
                     int owner = 0;
@@ -136,49 +140,72 @@ final class TvGirlProcessor {
                         if (d < best) { best = d; owner = k; }
                     }
                     blue = (owner % 2) == 0;
+                    // Background colour follows the space between the subjects,
+                    // not a hard vertical boundary through either person.
+                    float split = (centers.get(0)[0]
+                            + centers.get(centers.size() - 1)[0]) * 0.5f;
+                    float t = clamp01((nx - (split - 0.18f)) / 0.36f);
+                    pinkMix = t * t * (3f - 2f * t);
                 }
 
-                if (confidence < 0.20f) {
-                    // Give the environment a restrained, darker colour grade too.
-                    // With multiple people, create a soft blue-to-pink background split
-                    // between the leftmost and rightmost detected subjects.
-                    float pinkMix = blue ? 0f : 1f;
-                    if (centers != null && centers.size() > 1) {
-                        float split = (centers.get(0)[0]
-                                + centers.get(centers.size() - 1)[0]) * 0.5f;
-                        float feather = 0.10f;
-                        float t = Math.max(0f, Math.min(1f,
-                                (nx - (split - feather)) / (2f * feather)));
-                        pinkMix = t * t * (3f - 2f * t);
-                    }
-                    float darken = 0.72f;
-                    int br = Math.round(((p >> 16) & 255) * darken);
-                    int bg = Math.round(((p >> 8) & 255) * darken);
-                    int bb = Math.round((p & 255) * darken);
-                    int tintR = Math.round(5f * (1f - pinkMix) + 42f * pinkMix);
-                    int tintG = Math.round(18f * (1f - pinkMix) + 7f * pinkMix);
-                    int tintB = Math.round(62f * (1f - pinkMix) + 42f * pinkMix);
-                    float bgAlpha = 0.34f;
-                    int or = Math.round(br * (1f - bgAlpha) + tintR * bgAlpha);
-                    int og = Math.round(bg * (1f - bgAlpha) + tintG * bgAlpha);
-                    int ob = Math.round(bb * (1f - bgAlpha) + tintB * bgAlpha);
-                    pixels[i] = (p & 0xFF000000) | (or << 16) | (og << 8) | ob;
-                    continue;
-                }
+                // Stronger cinematic background grade: deeper exposure, rich
+                // blue/plum shadows, and enough chroma to read on ordinary displays.
+                float bgDarken = 0.76f;
+                int r = (p >> 16) & 255;
+                int g = (p >> 8) & 255;
+                int b = p & 255;
+                float bgTintR = 9f * (1f - pinkMix) + 74f * pinkMix;
+                float bgTintG = 20f * (1f - pinkMix) + 8f * pinkMix;
+                float bgTintB = 104f * (1f - pinkMix) + 68f * pinkMix;
+                float bgMix = 0.62f;
+                int bgR = Math.round(r * bgDarken * (1f - bgMix) + bgTintR * bgMix);
+                int bgG = Math.round(g * bgDarken * (1f - bgMix) + bgTintG * bgMix);
+                int bgB = Math.round(b * bgDarken * (1f - bgMix) + bgTintB * bgMix);
 
-                float lum = (0.2126f * ((p >> 16) & 255) + 0.7152f * ((p >> 8) & 255)
-                        + 0.0722f * (p & 255)) / 255f;
+                // Smooth matte instead of a binary 0.20 cutoff. This removes the
+                // bright/untinted fringe around hair, shoulders and clothing.
+                float subjectAlpha = smoothstep(0.12f, 0.78f, confidence);
+                float lum = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f;
                 float tone = (float)Math.pow(Math.max(0f, Math.min(1f, lum)), 0.82);
-                int tr = blue ? (int)(tone * 5) : (int)(tone * 255);
-                int tg = blue ? (int)(tone * 72) : (int)(tone * 5);
-                int tb = blue ? (int)(tone * 255) : (int)(tone * 150);
-                float a = Math.min(1f, confidence * 1.35f);
-                int or = Math.round(((p >> 16) & 255) * (1f-a) + tr*a);
-                int og = Math.round(((p >> 8) & 255) * (1f-a) + tg*a);
-                int ob = Math.round((p & 255) * (1f-a) + tb*a);
-                pixels[i] = (p & 0xFF000000) | (or << 16) | (og << 8) | ob;
+                int fgR = blue ? Math.round(tone * 5f) : Math.round(tone * 255f);
+                int fgG = blue ? Math.round(tone * 72f) : Math.round(tone * 5f);
+                int fgB = blue ? Math.round(tone * 255f) : Math.round(tone * 150f);
+
+                int outR = Math.round(bgR * (1f - subjectAlpha) + fgR * subjectAlpha);
+                int outG = Math.round(bgG * (1f - subjectAlpha) + fgG * subjectAlpha);
+                int outB = Math.round(bgB * (1f - subjectAlpha) + fgB * subjectAlpha);
+                pixels[i] = (p & 0xFF000000) | (clamp255(outR) << 16)
+                        | (clamp255(outG) << 8) | clamp255(outB);
             }
         }
         bitmap.setPixels(pixels, 0, w, 0, 0, w, h);
+    }
+
+    private static float sampleMask(ByteBuffer mask, int width, int height, float x, float y) {
+        float fx = Math.max(0f, Math.min(width - 1f, x));
+        float fy = Math.max(0f, Math.min(height - 1f, y));
+        int x0 = (int)fx, y0 = (int)fy;
+        int x1 = Math.min(width - 1, x0 + 1);
+        int y1 = Math.min(height - 1, y0 + 1);
+        float tx = fx - x0, ty = fy - y0;
+        float a = mask.getFloat((y0 * width + x0) * 4);
+        float b = mask.getFloat((y0 * width + x1) * 4);
+        float c = mask.getFloat((y1 * width + x0) * 4);
+        float d = mask.getFloat((y1 * width + x1) * 4);
+        return (a * (1f - tx) + b * tx) * (1f - ty)
+                + (c * (1f - tx) + d * tx) * ty;
+    }
+
+    private static float smoothstep(float edge0, float edge1, float value) {
+        float t = clamp01((value - edge0) / (edge1 - edge0));
+        return t * t * (3f - 2f * t);
+    }
+
+    private static float clamp01(float v) {
+        return Math.max(0f, Math.min(1f, v));
+    }
+
+    private static int clamp255(int v) {
+        return Math.max(0, Math.min(255, v));
     }
 }
