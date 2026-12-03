@@ -123,15 +123,11 @@ final class TvGirlProcessor {
             for (int x = 0; x < w; x++) {
                 int mx = Math.min(mw - 1, (int)((long)x * mw / w));
                 float confidence = mask.getFloat((my * mw + mx) * 4);
-                if (confidence < 0.20f) continue;
-
                 int i = y * w + x, p = pixels[i];
-                float lum = (0.2126f * ((p >> 16) & 255) + 0.7152f * ((p >> 8) & 255)
-                        + 0.0722f * (p & 255)) / 255f;
-                float tone = (float)Math.pow(Math.max(0f, Math.min(1f, lum)), 0.82);
+                float nx = x / (float)w, ny = y / (float)h;
                 boolean blue = soloBlue;
                 if (centers != null && centers.size() > 1) {
-                    float nx = x / (float)w, ny = y / (float)h, best = Float.MAX_VALUE;
+                    float best = Float.MAX_VALUE;
                     int owner = 0;
                     for (int k = 0; k < centers.size(); k++) {
                         float dx = (nx - centers.get(k)[0]) * (w / (float)h);
@@ -141,6 +137,38 @@ final class TvGirlProcessor {
                     }
                     blue = (owner % 2) == 0;
                 }
+
+                if (confidence < 0.20f) {
+                    // Give the environment a restrained, darker colour grade too.
+                    // With multiple people, create a soft blue-to-pink background split
+                    // between the leftmost and rightmost detected subjects.
+                    float pinkMix = blue ? 0f : 1f;
+                    if (centers != null && centers.size() > 1) {
+                        float split = (centers.get(0)[0]
+                                + centers.get(centers.size() - 1)[0]) * 0.5f;
+                        float feather = 0.10f;
+                        float t = Math.max(0f, Math.min(1f,
+                                (nx - (split - feather)) / (2f * feather)));
+                        pinkMix = t * t * (3f - 2f * t);
+                    }
+                    float darken = 0.72f;
+                    int br = Math.round(((p >> 16) & 255) * darken);
+                    int bg = Math.round(((p >> 8) & 255) * darken);
+                    int bb = Math.round((p & 255) * darken);
+                    int tintR = Math.round(5f * (1f - pinkMix) + 42f * pinkMix);
+                    int tintG = Math.round(18f * (1f - pinkMix) + 7f * pinkMix);
+                    int tintB = Math.round(62f * (1f - pinkMix) + 42f * pinkMix);
+                    float bgAlpha = 0.34f;
+                    int or = Math.round(br * (1f - bgAlpha) + tintR * bgAlpha);
+                    int og = Math.round(bg * (1f - bgAlpha) + tintG * bgAlpha);
+                    int ob = Math.round(bb * (1f - bgAlpha) + tintB * bgAlpha);
+                    pixels[i] = (p & 0xFF000000) | (or << 16) | (og << 8) | ob;
+                    continue;
+                }
+
+                float lum = (0.2126f * ((p >> 16) & 255) + 0.7152f * ((p >> 8) & 255)
+                        + 0.0722f * (p & 255)) / 255f;
+                float tone = (float)Math.pow(Math.max(0f, Math.min(1f, lum)), 0.82);
                 int tr = blue ? (int)(tone * 5) : (int)(tone * 255);
                 int tg = blue ? (int)(tone * 72) : (int)(tone * 5);
                 int tb = blue ? (int)(tone * 255) : (int)(tone * 150);
