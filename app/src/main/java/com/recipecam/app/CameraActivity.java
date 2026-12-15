@@ -719,6 +719,7 @@ public class CameraActivity extends ComponentActivity {
             shutterRow.setOrientation(LinearLayout.VERTICAL);
             shutterRow.setGravity(Gravity.CENTER);
             shutterRow.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
+            shutterRow.setMinimumWidth(Ui.dp(this, 92));
             LinearLayout.LayoutParams recipeLp = new LinearLayout.LayoutParams(
                     Ui.dp(this, 48), Ui.dp(this, 48));
             recipeLp.bottomMargin = Ui.dp(this, 12);
@@ -733,6 +734,7 @@ public class CameraActivity extends ComponentActivity {
             modeControls.setOrientation(LinearLayout.VERTICAL);
             modeControls.setGravity(Gravity.CENTER);
             modeControls.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
+            modeControls.setMinimumWidth(Ui.dp(this, 76));
             modeControls.setPadding(Ui.dp(this, 8), 0, 0, 0);
             for (int i = 0; i < modeControls.getChildCount(); i++) {
                 View child = modeControls.getChildAt(i);
