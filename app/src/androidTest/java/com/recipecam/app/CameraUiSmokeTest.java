@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo;
 import android.view.View;
 import android.database.Cursor;
 import android.provider.MediaStore;
+import java.lang.reflect.Field;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -67,6 +68,27 @@ public class CameraUiSmokeTest {
         onView(withContentDescription("Open recipes")).perform(click());
         onView(withText("APPLY")).check(matches(isDisplayed()));
         scenario.close();
+    }
+
+    @Test public void standardRecipeAttachesPreviewLutInPhotoMode() throws Exception {
+        android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        Prefs.setRecipeId(context, "classic_chrome");
+        ActivityScenario<CameraActivity> scenario = ActivityScenario.launch(CameraActivity.class);
+        try {
+            Thread.sleep(4000);
+            scenario.onActivity(activity -> {
+                try {
+                    Field effect = CameraActivity.class.getDeclaredField("cameraLutEffect");
+                    effect.setAccessible(true);
+                    assertNotNull("photo-mode preview LUT was not attached", effect.get(activity));
+                } catch (Exception e) {
+                    throw new AssertionError("could not inspect camera preview filter", e);
+                }
+            });
+        } finally {
+            scenario.close();
+            Prefs.setRecipeId(context, "classic_chrome");
+        }
     }
 
     @Test public void tvGirlPhotoRunsThroughSegmentationAndSaves() throws Exception {
