@@ -365,7 +365,6 @@ public class CameraActivity extends ComponentActivity {
         frameBtn = chip("FRAME");
         dateBtn = chip("DATE");
         qualityBtn = chip("4K 30");
-        galleryBtn = chip("MEDIA");
         int h = Ui.dp(this, 36);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, h);
         blp.setMargins(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
@@ -675,27 +674,37 @@ public class CameraActivity extends ComponentActivity {
         }
 
         if (landscape) {
-            // Rotate the camera dock to the left edge, matching the iPhone camera:
-            // shutter remains centered in its dock; controls do not swap sides.
+            // Rotate the portrait camera chrome as one coherent interface.
+            // Android reports ROTATION_90 or ROTATION_270; the portrait top
+            // rail follows the corresponding physical edge instead of jumping
+            // to a fixed side when the phone is turned the opposite way.
+            int displayRotation = previewView.getDisplay() != null
+                    ? previewView.getDisplay().getRotation() : Surface.ROTATION_90;
+            boolean topOnRight = displayRotation == Surface.ROTATION_90;
+            int topGravity = (topOnRight ? Gravity.RIGHT : Gravity.LEFT)
+                    | Gravity.CENTER_VERTICAL;
+            int bottomGravity = (topOnRight ? Gravity.LEFT : Gravity.RIGHT)
+                    | Gravity.CENTER_VERTICAL;
+            float uiRotation = displayRotation == Surface.ROTATION_90 ? 90f : -90f;
             topControls.setOrientation(LinearLayout.VERTICAL);
             topControls.setGravity(Gravity.CENTER);
             topControls.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
             topControls.setLayoutParams(new FrameLayout.LayoutParams(
-                    Ui.dp(this, 60), -1, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+                    Ui.dp(this, 60), -1, topGravity));
             for (int i = 0; i < topControls.getChildCount(); i++) {
                 View child = topControls.getChildAt(i);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         Ui.dp(this, 48), Ui.dp(this, 44));
                 lp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
                 child.setLayoutParams(lp);
-                child.setRotation(90f);
+                child.setRotation(uiRotation);
             }
 
             bottomControls.setOrientation(LinearLayout.HORIZONTAL);
             bottomControls.setGravity(Gravity.CENTER);
             bottomControls.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
             bottomControls.setLayoutParams(new FrameLayout.LayoutParams(
-                    Ui.dp(this, 180), -1, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+                    Ui.dp(this, 180), -1, bottomGravity));
             shutterRow.setLayoutParams(new LinearLayout.LayoutParams(
                     Ui.dp(this, 96), -1));
             modeControls.setOrientation(LinearLayout.VERTICAL);
@@ -709,7 +718,7 @@ public class CameraActivity extends ComponentActivity {
                         Ui.dp(this, 68), Ui.dp(this, 40));
                 lp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
                 child.setLayoutParams(lp);
-                child.setRotation(90f);
+                child.setRotation(uiRotation);
             }
         } else {
             topControls.setOrientation(LinearLayout.HORIZONTAL);
