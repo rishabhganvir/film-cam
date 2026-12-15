@@ -2,6 +2,7 @@ package com.recipecam.app;
 
 import android.Manifest;
 import android.content.pm.ActivityInfo;
+import android.view.View;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -41,6 +42,8 @@ public class CameraUiSmokeTest {
         onView(withContentDescription("Open recipes")).check(matches(isDisplayed()));
         onView(withContentDescription("Open gallery")).check(matches(isDisplayed()));
         onView(withContentDescription("Switch camera")).check(matches(isDisplayed()));
+        assertSide(scenario, "Open recipes", true);
+        assertSide(scenario, "Take photo", false);
 
         scenario.onActivity(activity -> activity.setRequestedOrientation(
                 ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE));
@@ -48,6 +51,8 @@ public class CameraUiSmokeTest {
         onView(withContentDescription("Take photo")).check(matches(isDisplayed()));
         onView(withContentDescription("Open recipes")).check(matches(isDisplayed()));
         onView(withContentDescription("Open gallery")).check(matches(isDisplayed()));
+        assertSide(scenario, "Open recipes", false);
+        assertSide(scenario, "Take photo", true);
 
         scenario.onActivity(activity -> activity.setRequestedOrientation(
                 ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
@@ -57,6 +62,23 @@ public class CameraUiSmokeTest {
         onView(withContentDescription("Open recipes")).perform(click());
         onView(withText("APPLY")).check(matches(isDisplayed()));
         scenario.close();
+    }
+
+    private static void assertSide(ActivityScenario<CameraActivity> scenario,
+                                   String description, boolean rightSide) {
+        scenario.onActivity(activity -> {
+            View target = activity.getWindow().getDecorView()
+                    .findViewWithContentDescription(description);
+            assertNotNull("missing control: " + description, target);
+            int[] location = new int[2];
+            target.getLocationOnScreen(location);
+            float centerX = location[0] + target.getWidth() / 2f;
+            float screenCenter = activity.getResources().getDisplayMetrics().widthPixels / 2f;
+            if (rightSide) assertTrue(description + " should stay on right edge",
+                    centerX > screenCenter);
+            else assertTrue(description + " should stay on left edge",
+                    centerX < screenCenter);
+        });
     }
 
     @Test public void galleryOpensWithoutBlockingCameraActivity() {
