@@ -84,7 +84,7 @@ public class CameraActivity extends ComponentActivity {
     private FrameLayout previewBox;
     private View flashView;
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
-    private TextView exposureBtn, lockBtn, shutterSpeedBtn, liveBtn, cinematicBtn, qualityBtn, galleryBtn, focusBtn;
+    private TextView exposureBtn, lockBtn, shutterSpeedBtn, cinematicBtn, qualityBtn, galleryBtn, focusBtn;
     private View focusBox, cinematicTopBar, cinematicBottomBar;
     private RatioOverlay ratioOverlay;
     private VerticalControlBar zoomBar, exposureBar;
@@ -105,7 +105,6 @@ public class CameraActivity extends ComponentActivity {
     private boolean cinematicMode = false;
     // 4K is the default on the iQOO Z9 rear camera; FHD mode prioritizes guaranteed EIS.
     private boolean video4k = true;
-    private boolean livePhotoOn = true;
     private boolean processingVideo = false;
     private Recipe recipe;
     private int ratioIdx;
@@ -357,7 +356,6 @@ public class CameraActivity extends ComponentActivity {
         ratioBtn = chip("4:3");
         frameBtn = chip("FRAME");
         dateBtn = chip("DATE");
-        liveBtn = chip("LIVE ON");
         qualityBtn = chip("4K 30");
         galleryBtn = chip("MEDIA");
         int h = Ui.dp(this, 36);
@@ -366,7 +364,6 @@ public class CameraActivity extends ComponentActivity {
         top.addView(ratioBtn, blp);
         top.addView(frameBtn, blp);
         top.addView(dateBtn, blp);
-        top.addView(liveBtn, blp);
         top.addView(qualityBtn, blp);
         galleryBtn = chip("GALLERY");
         top.addView(galleryBtn, blp);
@@ -399,14 +396,6 @@ public class CameraActivity extends ComponentActivity {
                 refreshUi();
             }
         });
-        liveBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (busy()) return;
-                livePhotoOn = !livePhotoOn;
-                liveBtn.setText(livePhotoOn ? "LIVE ON" : "LIVE OFF");
-                liveBtn.setTextColor(livePhotoOn ? Ui.GOLD : 0xFF9E9E9E);
-            }
-        });
         qualityBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (!videoMode || busy()) return;
@@ -428,16 +417,17 @@ public class CameraActivity extends ComponentActivity {
         recipeBtn.setGravity(Gravity.CENTER_VERTICAL);
         recipeBtn.setCompoundDrawablePadding(Ui.dp(this, 10));
         recipeBtn.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_film, 0, 0, 0);
-        recipeBtn.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 20), 0);
+        recipeBtn.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
         recipeBtn.setBackground(Ui.round(0xCC2B2B2B, Ui.dp(this, 22)));
+        recipeBtn.setContentDescription("Open recipes");
         recipeBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (busy()) return;
                 startActivity(new Intent(CameraActivity.this, FilmActivity.class));
             }
         });
-        recipeBtn.setText("MEDIA");
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 42));
+        recipeBtn.setText("");
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44));
         rlp.rightMargin = Ui.dp(this, 8);
 
         LinearLayout row = new LinearLayout(this);
@@ -467,7 +457,6 @@ public class CameraActivity extends ComponentActivity {
             @Override public void onClick(View v) { setMode(true, true); }
         });
 
-        recipeBtn.setText(recipe != null ? recipe.name : "FILM");
         recipeBtn.setOnClickListener(v -> {
             if (!busy()) startActivity(new Intent(CameraActivity.this, FilmActivity.class));
         });
@@ -585,12 +574,9 @@ public class CameraActivity extends ComponentActivity {
         dateBtn.setVisibility(View.VISIBLE);
         frameBtn.setAlpha(videoMode ? 0.35f : 1f);
         dateBtn.setAlpha(videoMode ? 0.35f : 1f);
-        liveBtn.setVisibility(videoMode ? View.GONE : View.VISIBLE);
         qualityBtn.setVisibility(videoMode ? View.VISIBLE : View.GONE);
         qualityBtn.setText(front ? "1080 FRONT" : (video4k ? "4K 30" : "1080 STAB"));
         qualityBtn.setTextColor(video4k && !front ? Ui.GOLD : Color.WHITE);
-        liveBtn.setText(livePhotoOn ? "LIVE ON" : "LIVE OFF");
-        liveBtn.setTextColor(livePhotoOn ? Ui.GOLD : 0xFF9E9E9E);
         toggleStyle(photoBtn, !videoMode);
         toggleStyle(videoBtn, videoMode && !cinematicMode);
         toggleStyle(cinematicBtn, cinematicMode);
@@ -734,8 +720,8 @@ public class CameraActivity extends ComponentActivity {
             Preview.Builder previewBuilder = new Preview.Builder()
                     .setTargetRotation(targetRotation)
                     .setResolutionSelector(new ResolutionSelector.Builder().setAspectRatioStrategy(ars).build());
-            if (videoMode || livePhotoOn) previewBuilder.setTargetFrameRate(new Range<>(30, 30));
-            if ((videoMode || livePhotoOn) && previewStabilization) {
+            if (videoMode) previewBuilder.setTargetFrameRate(new Range<>(30, 30));
+            if (videoMode && previewStabilization) {
                 previewBuilder.setPreviewStabilizationEnabled(true);
             }
             Preview preview = previewBuilder.build();
@@ -760,14 +746,8 @@ public class CameraActivity extends ComponentActivity {
                 
             } else {
                 Size bound = use169 ? new Size(4096, 2304) : new Size(4096, 3072);
-                Recorder liveRecorder = new Recorder.Builder()
-                        .setQualitySelector(QualitySelector.from(Quality.FHD,
-                                FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)))
-                        .build();
-                videoCapture = new VideoCapture.Builder<>(liveRecorder)
-                        .setTargetFrameRate(new Range<>(30, 30))
-                        .setVideoStabilizationEnabled(videoStabilization)
-                        .build();
+                // Still-photo mode binds only ImageCapture. Live Photos are removed.
+                videoCapture = null;
                 imageCapture = new ImageCapture.Builder()
                         .setTargetRotation(targetRotation)
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
@@ -842,14 +822,6 @@ public class CameraActivity extends ComponentActivity {
             toggleRecording();
         } else {
             takePhoto();
-            if (livePhotoOn && videoCapture != null && recording == null) {
-                toggleRecording();
-                previewView.postDelayed(new Runnable() {
-                    @Override public void run() {
-                        if (recording != null) recording.stop();
-                    }
-                }, 1800);
-            }
         }
     }
 
