@@ -670,6 +670,7 @@ public class CameraActivity extends ComponentActivity {
                         Ui.dp(this, 48), Ui.dp(this, 44));
                 lp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
                 child.setLayoutParams(lp);
+                child.setRotation(90f);
             }
 
             bottomControls.setOrientation(LinearLayout.HORIZONTAL);
@@ -690,6 +691,7 @@ public class CameraActivity extends ComponentActivity {
                         Ui.dp(this, 68), Ui.dp(this, 40));
                 lp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
                 child.setLayoutParams(lp);
+                child.setRotation(90f);
             }
         } else {
             topControls.setOrientation(LinearLayout.HORIZONTAL);
@@ -704,6 +706,7 @@ public class CameraActivity extends ComponentActivity {
                         -2, Ui.dp(this, 40));
                 lp.setMargins(Ui.dp(this, 5), 0, Ui.dp(this, 5), 0);
                 child.setLayoutParams(lp);
+                child.setRotation(0f);
             }
 
             bottomControls.setOrientation(LinearLayout.VERTICAL);
@@ -724,6 +727,7 @@ public class CameraActivity extends ComponentActivity {
                         0, Ui.dp(this, 38), 1f);
                 lp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
                 child.setLayoutParams(lp);
+                child.setRotation(0f);
             }
         }
     }
