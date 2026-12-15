@@ -126,8 +126,10 @@ final class TvGirlProcessor {
                 int i = y * w + x, p = pixels[i];
                 float nx = (x + 0.5f) / w;
                 float ny = (y + 0.5f) / h;
+                int r = (p >> 16) & 255;
+                int g = (p >> 8) & 255;
+                int b = p & 255;
 
-                // Assign each detected subject a consistent colour, left to right.
                 boolean blue = soloBlue;
                 float pinkMix = soloBlue ? 0f : 1f;
                 if (centers != null && centers.size() > 1) {
@@ -140,37 +142,64 @@ final class TvGirlProcessor {
                         if (d < best) { best = d; owner = k; }
                     }
                     blue = (owner % 2) == 0;
-                    // Background colour follows the space between the subjects,
-                    // not a hard vertical boundary through either person.
                     float split = (centers.get(0)[0]
                             + centers.get(centers.size() - 1)[0]) * 0.5f;
                     float t = clamp01((nx - (split - 0.18f)) / 0.36f);
                     pinkMix = t * t * (3f - 2f * t);
                 }
 
-                // Stronger cinematic background grade: deeper exposure, rich
-                // blue/plum shadows, and enough chroma to read on ordinary displays.
-                float bgDarken = 0.76f;
-                int r = (p >> 16) & 255;
-                int g = (p >> 8) & 255;
-                int b = p & 255;
-                float bgTintR = 9f * (1f - pinkMix) + 74f * pinkMix;
-                float bgTintG = 20f * (1f - pinkMix) + 8f * pinkMix;
-                float bgTintB = 104f * (1f - pinkMix) + 68f * pinkMix;
-                float bgMix = 0.62f;
+                // Background: a controlled deep blue/plum grade. Keep source
+                // detail and midtone brightness instead of crushing the scene.
+                float bgDarken = 0.84f;
+                float bgTintR = 12f * (1f - pinkMix) + 82f * pinkMix;
+                float bgTintG = 25f * (1f - pinkMix) + 12f * pinkMix;
+                float bgTintB = 112f * (1f - pinkMix) + 78f * pinkMix;
+                float bgMix = 0.54f;
                 int bgR = Math.round(r * bgDarken * (1f - bgMix) + bgTintR * bgMix);
                 int bgG = Math.round(g * bgDarken * (1f - bgMix) + bgTintG * bgMix);
                 int bgB = Math.round(b * bgDarken * (1f - bgMix) + bgTintB * bgMix);
 
-                // Smooth matte instead of a binary 0.20 cutoff. This removes the
-                // bright/untinted fringe around hair, shoulders and clothing.
-                float subjectAlpha = smoothstep(0.12f, 0.78f, confidence);
-                float lum = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f;
-                float tone = (float)Math.pow(Math.max(0f, Math.min(1f, lum)), 0.82);
-                int fgR = blue ? Math.round(tone * 5f) : Math.round(tone * 255f);
-                int fgG = blue ? Math.round(tone * 72f) : Math.round(tone * 5f);
-                int fgB = blue ? Math.round(tone * 255f) : Math.round(tone * 150f);
+                // Hue-grade the person while retaining the original pixel's
+                // value/detail. Protect near-white highlights from clipping.
+                float max = Math.max(r, Math.max(g, b)) / 255f;
+                float min = Math.min(r, Math.min(g, b)) / 255f;
+                float delta = max - min;
+                float sourceSat = max <= 0.0001f ? 0f : delta / max;
+                float hue;
+                if (delta < 0.0001f) hue = 0f;
+                else if (max == r / 255f) hue = 60f * (((g - b) / 255f) / delta % 6f);
+                else if (max == g / 255f) hue = 60f * (((b - r) / 255f) / delta + 2f);
+                else hue = 60f * (((r - g) / 255f) / delta + 4f);
+                if (hue < 0f) hue += 360f;
+                float targetHue = blue ? 218f : 329f;
+                float targetSat = blue ? 0.78f : 0.70f;
+                float highlightProtect = smoothstep(0.72f, 0.98f, max);
+                float sat = targetSat * (1f - 0.88f * highlightProtect)
+                        + sourceSat * 0.08f;
+                float v = max;
+                float c = v * sat;
+                float hh = targetHue / 60f;
+                float xx = c * (1f - Math.abs(hh % 2f - 1f));
+                float rr, gg, bb;
+                if (hh < 1f) { rr = c; gg = xx; bb = 0f; }
+                else if (hh < 2f) { rr = xx; gg = c; bb = 0f; }
+                else if (hh < 3f) { rr = 0f; gg = c; bb = xx; }
+                else if (hh < 4f) { rr = 0f; gg = xx; bb = c; }
+                else if (hh < 5f) { rr = xx; gg = 0f; bb = c; }
+                else { rr = c; gg = 0f; bb = xx; }
+                float m = v - c;
+                int tintR = Math.round((rr + m) * 255f);
+                int tintG = Math.round((gg + m) * 255f);
+                int tintB = Math.round((bb + m) * 255f);
+                // A little original colour remains, preventing flat neon blocks.
+                float grade = 0.68f;
+                int fgR = Math.round(r * (1f - grade) + tintR * grade);
+                int fgG = Math.round(g * (1f - grade) + tintG * grade);
+                int fgB = Math.round(b * (1f - grade) + tintB * grade);
 
+                // Include low-confidence edge pixels to avoid a pale fringe;
+                // smooth feathering avoids a hard sticker-like cutout.
+                float subjectAlpha = smoothstep(0.08f, 0.58f, confidence);
                 int outR = Math.round(bgR * (1f - subjectAlpha) + fgR * subjectAlpha);
                 int outG = Math.round(bgG * (1f - subjectAlpha) + fgG * subjectAlpha);
                 int outB = Math.round(bgB * (1f - subjectAlpha) + fgB * subjectAlpha);
