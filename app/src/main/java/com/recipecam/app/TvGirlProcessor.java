@@ -150,11 +150,11 @@ final class TvGirlProcessor {
 
                 // Background: a controlled deep blue/plum grade. Keep source
                 // detail and midtone brightness instead of crushing the scene.
-                float bgDarken = 0.84f;
-                float bgTintR = 12f * (1f - pinkMix) + 82f * pinkMix;
-                float bgTintG = 25f * (1f - pinkMix) + 12f * pinkMix;
-                float bgTintB = 112f * (1f - pinkMix) + 78f * pinkMix;
-                float bgMix = 0.54f;
+                float bgDarken = 0.76f;
+                float bgTintR = 8f * (1f - pinkMix) + 112f * pinkMix;
+                float bgTintG = 24f * (1f - pinkMix) + 8f * pinkMix;
+                float bgTintB = 142f * (1f - pinkMix) + 92f * pinkMix;
+                float bgMix = 0.68f;
                 int bgR = Math.round(r * bgDarken * (1f - bgMix) + bgTintR * bgMix);
                 int bgG = Math.round(g * bgDarken * (1f - bgMix) + bgTintG * bgMix);
                 int bgB = Math.round(b * bgDarken * (1f - bgMix) + bgTintB * bgMix);
@@ -172,11 +172,12 @@ final class TvGirlProcessor {
                 else hue = 60f * (((r - g) / 255f) / delta + 4f);
                 if (hue < 0f) hue += 360f;
                 float targetHue = blue ? 218f : 329f;
-                float targetSat = blue ? 0.78f : 0.70f;
-                float highlightProtect = smoothstep(0.72f, 0.98f, max);
-                float sat = targetSat * (1f - 0.88f * highlightProtect)
-                        + sourceSat * 0.08f;
-                float v = max;
+                float targetSat = blue ? 0.94f : 0.92f;
+                float highlightProtect = smoothstep(0.82f, 0.99f, max);
+                float sat = targetSat * (1f - 0.28f * highlightProtect)
+                        + sourceSat * 0.04f;
+                // Preserve skin/clothing detail while keeping highlights below clipping.
+                float v = Math.min(0.98f, max * (max < 0.78f ? 1.04f : 1.0f));
                 float c = v * sat;
                 float hh = targetHue / 60f;
                 float xx = c * (1f - Math.abs(hh % 2f - 1f));
@@ -192,14 +193,14 @@ final class TvGirlProcessor {
                 int tintG = Math.round((gg + m) * 255f);
                 int tintB = Math.round((bb + m) * 255f);
                 // A little original colour remains, preventing flat neon blocks.
-                float grade = 0.68f;
+                float grade = 0.88f;
                 int fgR = Math.round(r * (1f - grade) + tintR * grade);
                 int fgG = Math.round(g * (1f - grade) + tintG * grade);
                 int fgB = Math.round(b * (1f - grade) + tintB * grade);
 
                 // Include low-confidence edge pixels to avoid a pale fringe;
                 // smooth feathering avoids a hard sticker-like cutout.
-                float subjectAlpha = smoothstep(0.08f, 0.58f, confidence);
+                float subjectAlpha = smoothstep(0.22f, 0.70f, confidence);
                 int outR = Math.round(bgR * (1f - subjectAlpha) + fgR * subjectAlpha);
                 int outG = Math.round(bgG * (1f - subjectAlpha) + fgG * subjectAlpha);
                 int outB = Math.round(bgB * (1f - subjectAlpha) + fgB * subjectAlpha);
