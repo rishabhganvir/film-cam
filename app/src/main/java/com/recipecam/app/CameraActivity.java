@@ -443,6 +443,7 @@ public class CameraActivity extends ComponentActivity {
         row.addView(galleryBtn, galleryLp);
 
         shutter = new ShutterView(this);
+        shutter.setContentDescription("Take photo");
         shutter.setOnClickListener(v -> onShutter());
         FrameLayout.LayoutParams shutterLp = new FrameLayout.LayoutParams(
                 Ui.dp(this, 82), Ui.dp(this, 82), Gravity.CENTER);
