@@ -428,10 +428,19 @@ public class CameraActivity extends ComponentActivity {
         recipeBtn.setOnClickListener(v -> {
             if (!busy()) startActivity(new Intent(CameraActivity.this, FilmActivity.class));
         });
-        FrameLayout.LayoutParams recipeLp = new FrameLayout.LayoutParams(
-                Ui.dp(this, 44), Ui.dp(this, 44), Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        recipeLp.leftMargin = Ui.dp(this, 24);
-        row.addView(recipeBtn, recipeLp);
+        // Keep the recipe shortcut small in the top control rail; the lower-left
+        // thumbnail remains the gallery shortcut, as on the iPhone camera.
+        topControls.removeView(galleryBtn);
+        topControls.addView(recipeBtn, 0, new LinearLayout.LayoutParams(
+                Ui.dp(this, 42), Ui.dp(this, 42)));
+
+        FrameLayout.LayoutParams galleryLp = new FrameLayout.LayoutParams(
+                Ui.dp(this, 48), Ui.dp(this, 48), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        galleryLp.leftMargin = Ui.dp(this, 24);
+        galleryBtn.setText("▣");
+        galleryBtn.setTextSize(22);
+        galleryBtn.setContentDescription("Open gallery");
+        row.addView(galleryBtn, galleryLp);
 
         shutter = new ShutterView(this);
         shutter.setOnClickListener(v -> onShutter());
