@@ -50,10 +50,10 @@ jobs:
       - name: Run camera UI, rotation, and gallery smoke tests on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -camera-back emulated -camera-front emulated
-          script: gradle connectedDebugAndroidTest --no-daemon --stacktrace
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          script: timeout 15m gradle connectedDebugAndroidTest --no-daemon --stacktrace
