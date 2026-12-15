@@ -586,6 +586,7 @@ public class CameraActivity extends ComponentActivity {
         if (exposureBar != null) exposureBar.setVisibility(View.GONE);
         if (exposureReadout != null) exposureReadout.setVisibility(View.GONE);
         bindIfNeeded();
+        applyCameraChromeOrientation();
     }
 
     /** The exact same 3D LUT used by the video export is applied in CameraX's
