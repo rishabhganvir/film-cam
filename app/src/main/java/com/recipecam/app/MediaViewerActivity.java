@@ -87,35 +87,35 @@ public final class MediaViewerActivity extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         LinearLayout page = page("RecipeCam Media", "‹", v -> finish());
-        ScrollView scroll = new ScrollView(this);
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(3);
-        grid.setPadding(dp(5), dp(5), dp(5), dp(5));
-        try {
-            loadItems();
-        } catch (Exception e) {
-            TextView error = text("Couldn't load your phone gallery. Check Photos and videos permission in Settings.", 16);
-            error.setGravity(Gravity.CENTER);
-            error.setPadding(dp(24), dp(24), dp(24), dp(24));
-            page.addView(error, new LinearLayout.LayoutParams(-1, 0, 1));
-            root.addView(page);
-            setContentView(root);
-            return;
-        }
-        if (items.isEmpty()) {
-            TextView empty = text("No accessible photos or videos. Allow RecipeCam access to Photos and videos in Android settings.", 16);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(24), dp(24), dp(24), dp(24));
-            page.addView(empty, new LinearLayout.LayoutParams(-1, 0, 1));
-        } else {
-            for (MediaItem item : items) grid.addView(tile(item));
-            scroll.addView(grid);
-            page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        }
+        TextView loading = text("Loading your photos…", 16);
+        loading.setGravity(Gravity.CENTER);
+        page.addView(loading, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(page);
         setContentView(root);
+        mediaExecutor.execute(() -> {
+            boolean failed = false;
+            try { loadItems(); } catch (Exception e) { failed = true; }
+            final boolean error = failed;
+            mainHandler.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                page.removeView(loading);
+                if (error || items.isEmpty()) {
+                    TextView message = text(error ? "Couldn't load your gallery. Check Photos and videos permission in Settings." : "No accessible photos or videos.", 16);
+                    message.setGravity(Gravity.CENTER);
+                    message.setPadding(dp(24), dp(24), dp(24), dp(24));
+                    page.addView(message, new LinearLayout.LayoutParams(-1, 0, 1));
+                    return;
+                }
+                ScrollView scroll = new ScrollView(this);
+                GridLayout grid = new GridLayout(this);
+                grid.setColumnCount(3);
+                grid.setPadding(dp(5), dp(5), dp(5), dp(5));
+                for (MediaItem item : items) grid.addView(tile(item));
+                scroll.addView(grid);
+                page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+            });
+        });
     }
-
     private void loadItems() {
         items.clear();
         query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false);
