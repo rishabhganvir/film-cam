@@ -87,6 +87,7 @@ public class CameraActivity extends ComponentActivity {
     private TextView exposureBtn, lockBtn, shutterSpeedBtn, cinematicBtn, qualityBtn, galleryBtn, focusBtn;
     private FrameLayout cameraRoot;
     private LinearLayout topControls, bottomControls, shutterRow, modeControls;
+    private FrameLayout flipContainer;
     private View focusBox, cinematicTopBar, cinematicBottomBar;
     private RatioOverlay ratioOverlay;
     private VerticalControlBar zoomBar, exposureBar;
@@ -471,6 +472,7 @@ public class CameraActivity extends ComponentActivity {
         row.addView(shutter, new LinearLayout.LayoutParams(Ui.dp(this, 82), Ui.dp(this, 82)));
 
         FrameLayout flipBox = new FrameLayout(this);
+        flipContainer = flipBox;
         flipBtn = chip("FLIP");
         flipBox.addView(flipBtn, new FrameLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 40), Gravity.CENTER));
         flipBtn.setOnClickListener(new View.OnClickListener() {
@@ -587,7 +589,7 @@ public class CameraActivity extends ComponentActivity {
         toggleStyle(cinematicBtn, cinematicMode);
         toggleStyle(flipBtn, false);
         flipBtn.setTextColor(Color.WHITE);
-        recipeBtn.setText(recipe != null ? recipe.name : "FILM");
+        recipeBtn.setText("");
         shutter.setVideo(videoMode);
         shutterSpeedBtn.setVisibility(videoMode && !cinematicMode ? View.VISIBLE : View.GONE);
         focusBtn.setVisibility(videoMode ? View.VISIBLE : View.GONE);
@@ -713,6 +715,7 @@ public class CameraActivity extends ComponentActivity {
 
             shutterRow.setOrientation(LinearLayout.VERTICAL);
             shutterRow.setGravity(Gravity.CENTER);
+            shutterRow.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
             LinearLayout.LayoutParams recipeLp = new LinearLayout.LayoutParams(
                     Ui.dp(this, 48), Ui.dp(this, 48));
             recipeLp.bottomMargin = Ui.dp(this, 12);
@@ -721,11 +724,12 @@ public class CameraActivity extends ComponentActivity {
                     Ui.dp(this, 82), Ui.dp(this, 82)));
             flipBtn.setText("↻");
             flipBtn.setTextSize(24);
-            flipBtn.setLayoutParams(new LinearLayout.LayoutParams(
+            flipContainer.setLayoutParams(new LinearLayout.LayoutParams(
                     Ui.dp(this, 48), Ui.dp(this, 48)));
 
             modeControls.setOrientation(LinearLayout.VERTICAL);
             modeControls.setGravity(Gravity.CENTER);
+            modeControls.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
             modeControls.setPadding(Ui.dp(this, 8), 0, 0, 0);
             for (int i = 0; i < modeControls.getChildCount(); i++) {
                 View child = modeControls.getChildAt(i);
@@ -757,6 +761,7 @@ public class CameraActivity extends ComponentActivity {
 
             shutterRow.setOrientation(LinearLayout.HORIZONTAL);
             shutterRow.setGravity(Gravity.CENTER_VERTICAL);
+            shutterRow.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
             LinearLayout.LayoutParams recipeLp = new LinearLayout.LayoutParams(
                     Ui.dp(this, 44), Ui.dp(this, 44));
             recipeLp.rightMargin = Ui.dp(this, 12);
@@ -765,11 +770,12 @@ public class CameraActivity extends ComponentActivity {
                     Ui.dp(this, 82), Ui.dp(this, 82)));
             flipBtn.setText("FLIP");
             flipBtn.setTextSize(13);
-            flipBtn.setLayoutParams(new LinearLayout.LayoutParams(
+            flipContainer.setLayoutParams(new LinearLayout.LayoutParams(
                     0, Ui.dp(this, 44), 1f));
 
             modeControls.setOrientation(LinearLayout.HORIZONTAL);
             modeControls.setGravity(Gravity.CENTER);
+            modeControls.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
             modeControls.setPadding(0, Ui.dp(this, 4), 0, 0);
             for (int i = 0; i < modeControls.getChildCount(); i++) {
                 View child = modeControls.getChildAt(i);
