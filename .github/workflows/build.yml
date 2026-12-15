@@ -8,8 +8,27 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  actions: write
+  contents: read
+
 jobs:
+  cancel-stale-runs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel older in-progress runs for this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow "$GITHUB_WORKFLOW" --status in_progress --json databaseId --jq '.[].databaseId' |
+          while read -r run_id; do
+            if [ "$run_id" != "$GITHUB_RUN_ID" ]; then
+              gh run cancel "$run_id" --repo "$GITHUB_REPOSITORY" || true
+            fi
+          done
+
   build:
+    needs: cancel-stale-runs
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -33,6 +52,7 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
   android-emulator-tests:
+    needs: cancel-stale-runs
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
