@@ -3,9 +3,12 @@ package com.recipecam.app;
 import android.Manifest;
 import android.content.pm.ActivityInfo;
 import android.view.View;
+import android.database.Cursor;
+import android.provider.MediaStore;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.rule.GrantPermissionRule;
 
 import org.junit.Rule;
@@ -64,6 +67,45 @@ public class CameraUiSmokeTest {
         onView(withContentDescription("Open recipes")).perform(click());
         onView(withText("APPLY")).check(matches(isDisplayed()));
         scenario.close();
+    }
+
+    @Test public void tvGirlPhotoRunsThroughSegmentationAndSaves() throws Exception {
+        android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        Prefs.setRecipeId(context, "tv_girl");
+        int before = countRecipeCamPhotos(context);
+        ActivityScenario<CameraActivity> scenario = ActivityScenario.launch(CameraActivity.class);
+        try {
+            Thread.sleep(4000); // let CameraX bind its virtual back camera
+            onView(withContentDescription("Take photo")).perform(click());
+
+            long deadline = System.currentTimeMillis() + 90000;
+            while (System.currentTimeMillis() < deadline
+                    && countRecipeCamPhotos(context) <= before) {
+                Thread.sleep(500);
+            }
+            assertTrue("TV Girl capture did not save; segmentation/capture pipeline failed",
+                    countRecipeCamPhotos(context) > before);
+        } finally {
+            scenario.close();
+            Prefs.setRecipeId(context, "classic_chrome");
+        }
+    }
+
+    private static int countRecipeCamPhotos(android.content.Context context) {
+        int count = 0;
+        String[] projection = {MediaStore.Images.Media.DISPLAY_NAME};
+        try (Cursor cursor = context.getContentResolver().query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, projection,
+                null, null, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+            if (cursor != null) {
+                int nameColumn = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME);
+                while (cursor.moveToNext()) {
+                    String name = cursor.getString(nameColumn);
+                    if (name != null && name.startsWith("RC_")) count++;
+                }
+            }
+        } catch (Exception ignored) { }
+        return count;
     }
 
     private static void assertSide(ActivityScenario<CameraActivity> scenario,
