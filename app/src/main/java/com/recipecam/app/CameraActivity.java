@@ -792,7 +792,8 @@ public class CameraActivity extends ComponentActivity {
         boolean wide = RATIO[ratioIdx] > 1.7f;
         String key = (videoMode ? "v" : "p") + (front ? "f" : "b")
                 + "r" + ratioIdx + (cinematicMode ? "c" : "n")
-                + (videoMode ? (video4k ? "4k" : "fhd") : "");
+                + (videoMode ? (video4k ? "4k" : "fhd") : "")
+                + "|recipe=" + recipe.id;
         if (key.equals(boundKey)) return;
         boundKey = key;
         try {
@@ -864,19 +865,24 @@ public class CameraActivity extends ComponentActivity {
             androidx.camera.core.ViewPort vp = previewView.getViewPort();
             if (vp != null) group.setViewPort(vp);
             try {
-                cameraLutEffect = new Media3Effect(this,
-                        CameraEffect.PREVIEW | CameraEffect.VIDEO_CAPTURE,
-                        ContextCompat.getMainExecutor(this),
-                        new androidx.core.util.Consumer<Throwable>() {
-                            @Override public void accept(Throwable error) {
-                                Toast.makeText(CameraActivity.this,
-                                        "Camera filter error: " + error.getMessage(),
-                                        Toast.LENGTH_LONG).show();
-                            }
-                        });
-                cameraLutEffect.setEffects(Collections.singletonList(
-                        SingleColorLut.createFromCube(Lut.forRecipe(recipe).toCube())));
-                group.addEffect(cameraLutEffect);
+                // TV Girl is processed on the captured still image. It does not
+                // install a GPU LUT effect in the live camera pipeline.
+                if (!recipe.tvGirl) {
+                    int effectTargets = CameraEffect.PREVIEW
+                            | (videoMode ? CameraEffect.VIDEO_CAPTURE : 0);
+                    cameraLutEffect = new Media3Effect(this, effectTargets,
+                            ContextCompat.getMainExecutor(this),
+                            new androidx.core.util.Consumer<Throwable>() {
+                                @Override public void accept(Throwable error) {
+                                    Toast.makeText(CameraActivity.this,
+                                            "Camera filter error: " + error.getMessage(),
+                                            Toast.LENGTH_LONG).show();
+                                }
+                            });
+                    cameraLutEffect.setEffects(Collections.singletonList(
+                            SingleColorLut.createFromCube(Lut.forRecipe(recipe).toLinearCube())));
+                    group.addEffect(cameraLutEffect);
+                }
                 camera = provider.bindToLifecycle(this, sel, group.build());
             } catch (Exception effectError) {
                 if (cameraLutEffect != null) {
@@ -888,7 +894,7 @@ public class CameraActivity extends ComponentActivity {
                 if (videoCapture != null) fallback.addUseCase(videoCapture);
                 if (vp != null) fallback.setViewPort(vp);
                 camera = provider.bindToLifecycle(this, sel, fallback.build());
-                Toast.makeText(this, "Using standard camera preview: " +
+                Toast.makeText(this, "Filter disabled: " +
                         effectError.getMessage(), Toast.LENGTH_LONG).show();
             }
 
