@@ -11,6 +11,8 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
@@ -29,11 +31,15 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Simple in-app browser for photos and videos created by RecipeCam. */
 public final class MediaViewerActivity extends Activity {
     private final List<MediaItem> items = new ArrayList<>();
     private FrameLayout root;
+    private final ExecutorService mediaExecutor = Executors.newFixedThreadPool(2);
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private static final class MediaItem {
         Uri uri;
@@ -148,7 +154,7 @@ public final class MediaViewerActivity extends Activity {
             int dateCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED);
             int pathCol = c.getColumnIndex(Build.VERSION.SDK_INT >= 29
                     ? MediaStore.MediaColumns.RELATIVE_PATH : MediaStore.MediaColumns.DATA);
-            while (c.moveToNext()) {
+            while (c.moveToNext() && items.size() < 120) {
                 String path = pathCol >= 0 ? c.getString(pathCol) : "";
                 // Show the shared device gallery, not only a private RecipeCam folder.
                 long id = c.getLong(idCol);
@@ -170,19 +176,6 @@ public final class MediaViewerActivity extends Activity {
         ImageView thumb = new ImageView(this);
         thumb.setBackgroundColor(0xFF202020);
         thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        try {
-            Bitmap bitmap;
-            if (Build.VERSION.SDK_INT >= 29) {
-                bitmap = getContentResolver().loadThumbnail(item.uri, new android.util.Size(dp(150), dp(170)), null);
-            } else if (item.video) {
-                bitmap = MediaStore.Video.Thumbnails.getThumbnail(getContentResolver(),
-                        ContentUris.parseId(item.uri), MediaStore.Video.Thumbnails.MINI_KIND, null);
-            } else {
-                bitmap = MediaStore.Images.Thumbnails.getThumbnail(getContentResolver(),
-                        ContentUris.parseId(item.uri), MediaStore.Images.Thumbnails.MINI_KIND, null);
-            }
-            if (bitmap != null) thumb.setImageBitmap(bitmap);
-        } catch (Exception ignored) { }
         tile.addView(thumb, new LinearLayout.LayoutParams(-1, dp(132)));
         TextView caption = text(item.video ? "▶  " + item.name : item.name, 10);
         caption.setMaxLines(1);
@@ -190,13 +183,21 @@ public final class MediaViewerActivity extends Activity {
         tile.addView(caption);
         tile.setOnClickListener(v -> openItem(item));
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-        lp.width = 0;
-        lp.height = -2;
+        lp.width = 0; lp.height = -2;
         lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
         tile.setLayoutParams(lp);
+        mediaExecutor.execute(() -> {
+            Bitmap bitmap = null;
+            try {
+                if (Build.VERSION.SDK_INT >= 29) bitmap = getContentResolver().loadThumbnail(item.uri, new android.util.Size(dp(150), dp(170)), null);
+                else if (item.video) bitmap = MediaStore.Video.Thumbnails.getThumbnail(getContentResolver(), ContentUris.parseId(item.uri), MediaStore.Video.Thumbnails.MINI_KIND, null);
+                else bitmap = MediaStore.Images.Thumbnails.getThumbnail(getContentResolver(), ContentUris.parseId(item.uri), MediaStore.Images.Thumbnails.MINI_KIND, null);
+            } catch (Exception ignored) { }
+            final Bitmap result = bitmap;
+            mainHandler.post(() -> { if (result != null && !isFinishing() && !isDestroyed()) thumb.setImageBitmap(result); });
+        });
         return tile;
     }
-
     private void openItem(MediaItem item) {
         LinearLayout page = page(item.name, "‹", v -> showGrid());
         FrameLayout viewer = new FrameLayout(this);
