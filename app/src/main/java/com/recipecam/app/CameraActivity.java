@@ -86,7 +86,7 @@ public class CameraActivity extends ComponentActivity {
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
     private TextView exposureBtn, lockBtn, shutterSpeedBtn, cinematicBtn, qualityBtn, galleryBtn, focusBtn;
     private FrameLayout cameraRoot;
-    private LinearLayout topControls, bottomControls, shutterRow, modeControls;
+    private LinearLayout topControls, bottomControls, shutterRow, modeControls, advancedControlStrip;
     private FrameLayout flipContainer;
     private View focusBox, cinematicTopBar, cinematicBottomBar;
     private RatioOverlay ratioOverlay;
@@ -284,6 +284,8 @@ public class CameraActivity extends ComponentActivity {
         });
 
         LinearLayout controlStrip = new LinearLayout(this);
+        advancedControlStrip = controlStrip;
+        controlStrip.setVisibility(View.GONE);
         controlStrip.setOrientation(LinearLayout.HORIZONTAL);
         controlStrip.setGravity(Gravity.CENTER);
         controlStrip.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
@@ -676,6 +678,7 @@ public class CameraActivity extends ComponentActivity {
         if (cameraRoot == null || topControls == null || bottomControls == null
                 || shutterRow == null || modeControls == null) return;
         boolean landscape = !isPortraitUi();
+        if (advancedControlStrip != null) advancedControlStrip.setVisibility(View.GONE);
 
         // Hide secondary controls that aren't part of the reference camera surface.
         if (frameBtn != null) frameBtn.setVisibility(View.GONE);
