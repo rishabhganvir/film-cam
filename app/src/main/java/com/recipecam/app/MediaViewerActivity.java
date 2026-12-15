@@ -210,39 +210,47 @@ public final class MediaViewerActivity extends Activity {
             viewer.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
             page.addView(viewer, new LinearLayout.LayoutParams(-1, 0, 1));
             setContentView(page);
-            video.setOnPreparedListener(mp -> {
-                mp.setLooping(false);
-                video.start();
-            });
+            video.setOnPreparedListener(mp -> { mp.setLooping(false); video.start(); });
         } else {
             ImageView image = new ImageView(this);
             image.setBackgroundColor(Color.BLACK);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            try {
-                Bitmap bitmap;
-                if (Build.VERSION.SDK_INT >= 29) {
-                    bitmap = getContentResolver().loadThumbnail(item.uri,
-                            new android.util.Size(getResources().getDisplayMetrics().widthPixels,
-                                    getResources().getDisplayMetrics().heightPixels), null);
-                } else {
-                    android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-                    bounds.inJustDecodeBounds = true;
-                    try (InputStream is = getContentResolver().openInputStream(item.uri)) {
-                        BitmapFactory.decodeStream(is, null, bounds);
-                    }
-                    int sample = 1;
-                    while (bounds.outWidth / sample > 2000 || bounds.outHeight / sample > 3000) sample *= 2;
-                    android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
-                    opts.inSampleSize = sample;
-                    try (InputStream is = getContentResolver().openInputStream(item.uri)) {
-                        bitmap = BitmapFactory.decodeStream(is, null, opts);
-                    }
-                }
-                image.setImageBitmap(bitmap);
-            } catch (Exception ignored) { }
-            viewer.addView(image, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+            TextView loading = text("Opening photo…", 14);
+            loading.setGravity(Gravity.CENTER);
+            viewer.addView(image, new FrameLayout.LayoutParams(-1, -1));
+            viewer.addView(loading, new FrameLayout.LayoutParams(-1, -1));
             page.addView(viewer, new LinearLayout.LayoutParams(-1, 0, 1));
             setContentView(page);
+            mediaExecutor.execute(() -> {
+                Bitmap bitmap = null;
+                try {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        bitmap = getContentResolver().loadThumbnail(item.uri, new android.util.Size(
+                                getResources().getDisplayMetrics().widthPixels, getResources().getDisplayMetrics().heightPixels), null);
+                    } else {
+                        BitmapFactory.Options bounds = new BitmapFactory.Options();
+                        bounds.inJustDecodeBounds = true;
+                        try (InputStream is = getContentResolver().openInputStream(item.uri)) { BitmapFactory.decodeStream(is, null, bounds); }
+                        int sample = 1;
+                        while (bounds.outWidth / sample > 2000 || bounds.outHeight / sample > 3000) sample *= 2;
+                        BitmapFactory.Options opts = new BitmapFactory.Options();
+                        opts.inSampleSize = sample;
+                        try (InputStream is = getContentResolver().openInputStream(item.uri)) { bitmap = BitmapFactory.decodeStream(is, null, opts); }
+                    }
+                } catch (Exception ignored) { }
+                final Bitmap result = bitmap;
+                mainHandler.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    loading.setVisibility(View.GONE);
+                    if (result != null) image.setImageBitmap(result);
+                    else { loading.setText("Couldn't open this photo."); loading.setVisibility(View.VISIBLE); }
+                });
+            });
         }
+    }
+
+    @Override protected void onDestroy() {
+        mediaExecutor.shutdownNow();
+        super.onDestroy();
     }
 }
