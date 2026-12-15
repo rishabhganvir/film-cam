@@ -86,7 +86,8 @@ public class CameraActivity extends ComponentActivity {
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
     private TextView exposureBtn, lockBtn, shutterSpeedBtn, cinematicBtn, qualityBtn, galleryBtn, focusBtn;
     private FrameLayout cameraRoot;
-    private LinearLayout topControls, bottomControls, shutterRow, modeControls, advancedControlStrip;
+    private LinearLayout topControls, bottomControls, modeControls, advancedControlStrip;
+    private FrameLayout shutterRow;
     private FrameLayout flipContainer;
     private View focusBox, cinematicTopBar, cinematicBottomBar;
     private RatioOverlay ratioOverlay;
@@ -407,102 +408,67 @@ public class CameraActivity extends ComponentActivity {
             }
         });
 
-        // bottom
+        // iPhone-style camera dock: shutter is geometrically centered, with
+        // gallery and camera-switch controls anchored to opposite sides.
         LinearLayout bottom = new LinearLayout(this);
         bottomControls = bottom;
         bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setGravity(Gravity.CENTER_HORIZONTAL);
-        bottom.setPadding(0, 0, 0, Ui.dp(this, 18));
+        bottom.setGravity(Gravity.CENTER);
+        bottom.setPadding(0, 0, 0, Ui.dp(this, 10));
 
-        recipeBtn = new TextView(this);
-        recipeBtn.setTextColor(Color.WHITE);
-        recipeBtn.setTextSize(16);
-        recipeBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        recipeBtn.setGravity(Gravity.CENTER_VERTICAL);
-        recipeBtn.setCompoundDrawablePadding(Ui.dp(this, 10));
-        recipeBtn.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_film, 0, 0, 0);
-        recipeBtn.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
-        recipeBtn.setBackground(Ui.round(0xCC2B2B2B, Ui.dp(this, 22)));
-        recipeBtn.setContentDescription("Open recipes");
-        recipeBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (busy()) return;
-                startActivity(new Intent(CameraActivity.this, FilmActivity.class));
-            }
-        });
-        recipeBtn.setText("");
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44));
-        rlp.rightMargin = Ui.dp(this, 8);
-
-        LinearLayout row = new LinearLayout(this);
+        FrameLayout row = new FrameLayout(this);
         shutterRow = row;
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-
-        LinearLayout modes = new LinearLayout(this);
-        modeControls = modes;
-        modes.setOrientation(LinearLayout.HORIZONTAL);
-        modes.setGravity(Gravity.CENTER);
-        photoBtn = chip("PHOTO");
-        videoBtn = chip("VIDEO");
-        cinematicBtn = chip("CINEMATIC");
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-2, Ui.dp(this, 38));
-        mlp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
-        modes.addView(cinematicBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f));
-        modes.addView(videoBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f));
-        modes.addView(photoBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f));
-        LinearLayout.LayoutParams modesLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 42));
-        modesLp.topMargin = Ui.dp(this, 2);
-        photoBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { setMode(false, false); }
-        });
-        videoBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { setMode(true, false); }
-        });
-        cinematicBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { setMode(true, true); }
-        });
-
+        recipeBtn = new TextView(this);
+        recipeBtn.setText("");
+        recipeBtn.setTextColor(Color.WHITE);
+        recipeBtn.setGravity(Gravity.CENTER);
+        recipeBtn.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_film, 0, 0, 0);
+        recipeBtn.setBackground(Ui.round(0xAA222222, Ui.dp(this, 24)));
+        recipeBtn.setContentDescription("Open recipes");
         recipeBtn.setOnClickListener(v -> {
             if (!busy()) startActivity(new Intent(CameraActivity.this, FilmActivity.class));
         });
-        row.addView(recipeBtn, rlp);
+        FrameLayout.LayoutParams recipeLp = new FrameLayout.LayoutParams(
+                Ui.dp(this, 44), Ui.dp(this, 44), Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        recipeLp.leftMargin = Ui.dp(this, 24);
+        row.addView(recipeBtn, recipeLp);
+
         shutter = new ShutterView(this);
-        shutter.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { onShutter(); }
-        });
-        row.addView(shutter, new LinearLayout.LayoutParams(Ui.dp(this, 82), Ui.dp(this, 82)));
+        shutter.setOnClickListener(v -> onShutter());
+        FrameLayout.LayoutParams shutterLp = new FrameLayout.LayoutParams(
+                Ui.dp(this, 82), Ui.dp(this, 82), Gravity.CENTER);
+        row.addView(shutter, shutterLp);
 
-        FrameLayout flipBox = new FrameLayout(this);
-        flipContainer = flipBox;
-        flipBtn = chip("FLIP");
-        flipBox.addView(flipBtn, new FrameLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 40), Gravity.CENTER));
-        flipBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (busy()) return;
-                front = !front;
-                Prefs.setFront(CameraActivity.this, front);
-                refreshUi();
-            }
+        flipBtn = chip("↻");
+        flipBtn.setTextSize(24);
+        flipBtn.setContentDescription("Switch camera");
+        flipBtn.setOnClickListener(v -> {
+            if (busy()) return;
+            front = !front;
+            Prefs.setFront(CameraActivity.this, front);
+            refreshUi();
         });
-        row.addView(flipBox, new LinearLayout.LayoutParams(0, -2, 1f));
-        // Apple-style quick film strip above the shutter controls.
-        filmStrip = new HorizontalScrollView(this);
-        filmStrip.setHorizontalScrollBarEnabled(false);
-        filmStrip.setFillViewport(false);
-        filmStripRow = new LinearLayout(this);
-        filmStripRow.setOrientation(LinearLayout.HORIZONTAL);
-        filmStripRow.setGravity(Gravity.CENTER_VERTICAL);
-        filmStripRow.setPadding(Ui.dp(this, 12), Ui.dp(this, 3), Ui.dp(this, 12), Ui.dp(this, 3));
-        filmStrip.addView(filmStripRow, new HorizontalScrollView.LayoutParams(-2, -1));
-        buildFilmStrip();
-        // Recipes are opened from the single film button; no persistent film carousel.
-        LinearLayout.LayoutParams filmLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 44));
-        filmLp.bottomMargin = Ui.dp(this, 4);
-        filmStrip.setVisibility(View.GONE);
-        bottom.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        bottom.addView(modes, modesLp);
+        FrameLayout.LayoutParams flipLp = new FrameLayout.LayoutParams(
+                Ui.dp(this, 48), Ui.dp(this, 48), Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        flipLp.rightMargin = Ui.dp(this, 24);
+        row.addView(flipBtn, flipLp);
 
+        photoBtn = chip("PHOTO");
+        videoBtn = chip("VIDEO");
+        cinematicBtn = chip("CINEMATIC");
+        modeControls = new LinearLayout(this);
+        modeControls.setOrientation(LinearLayout.HORIZONTAL);
+        modeControls.setGravity(Gravity.CENTER);
+        modeControls.addView(cinematicBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f));
+        modeControls.addView(videoBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f));
+        modeControls.addView(photoBtn, new LinearLayout.LayoutParams(0, Ui.dp(this, 38), 1f));
+        photoBtn.setOnClickListener(v -> setMode(false, false));
+        videoBtn.setOnClickListener(v -> setMode(true, false));
+        cinematicBtn.setOnClickListener(v -> setMode(true, true));
+        LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 40));
+        modeLp.topMargin = Ui.dp(this, 3);
+        bottom.addView(row, new LinearLayout.LayoutParams(-1, Ui.dp(this, 96)));
+        bottom.addView(modeControls, modeLp);
         root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
         applyCameraChromeOrientation();
@@ -679,8 +645,6 @@ public class CameraActivity extends ComponentActivity {
                 || shutterRow == null || modeControls == null) return;
         boolean landscape = !isPortraitUi();
         if (advancedControlStrip != null) advancedControlStrip.setVisibility(View.GONE);
-
-        // Hide secondary controls that aren't part of the reference camera surface.
         if (frameBtn != null) frameBtn.setVisibility(View.GONE);
         if (dateBtn != null) dateBtn.setVisibility(View.GONE);
         if (filmStrip != null) filmStrip.setVisibility(View.GONE);
@@ -693,54 +657,38 @@ public class CameraActivity extends ComponentActivity {
         }
 
         if (landscape) {
+            // Rotate the camera dock to the left edge, matching the iPhone camera:
+            // shutter remains centered in its dock; controls do not swap sides.
             topControls.setOrientation(LinearLayout.VERTICAL);
             topControls.setGravity(Gravity.CENTER);
             topControls.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-            FrameLayout.LayoutParams topLp = new FrameLayout.LayoutParams(
-                    Ui.dp(this, 64), -1, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-            topLp.rightMargin = Ui.dp(this, 8);
-            topControls.setLayoutParams(topLp);
+            topControls.setLayoutParams(new FrameLayout.LayoutParams(
+                    Ui.dp(this, 60), -1, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
             for (int i = 0; i < topControls.getChildCount(); i++) {
                 View child = topControls.getChildAt(i);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        Ui.dp(this, 52), Ui.dp(this, 44));
+                        Ui.dp(this, 48), Ui.dp(this, 44));
                 lp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
                 child.setLayoutParams(lp);
             }
 
             bottomControls.setOrientation(LinearLayout.HORIZONTAL);
-            bottomControls.setGravity(Gravity.CENTER_VERTICAL);
+            bottomControls.setGravity(Gravity.CENTER);
             bottomControls.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
-            FrameLayout.LayoutParams bottomLp = new FrameLayout.LayoutParams(
-                    -2, -1, Gravity.LEFT | Gravity.CENTER_VERTICAL);
-            bottomLp.leftMargin = Ui.dp(this, 8);
-            bottomControls.setLayoutParams(bottomLp);
-
-            shutterRow.setOrientation(LinearLayout.VERTICAL);
-            shutterRow.setGravity(Gravity.CENTER);
-            shutterRow.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
-            shutterRow.setMinimumWidth(Ui.dp(this, 92));
-            LinearLayout.LayoutParams recipeLp = new LinearLayout.LayoutParams(
-                    Ui.dp(this, 48), Ui.dp(this, 48));
-            recipeLp.bottomMargin = Ui.dp(this, 12);
-            recipeBtn.setLayoutParams(recipeLp);
-            shutter.setLayoutParams(new LinearLayout.LayoutParams(
-                    Ui.dp(this, 82), Ui.dp(this, 82)));
-            flipBtn.setText("↻");
-            flipBtn.setTextSize(24);
-            flipContainer.setLayoutParams(new LinearLayout.LayoutParams(
-                    Ui.dp(this, 48), Ui.dp(this, 48)));
-
+            bottomControls.setLayoutParams(new FrameLayout.LayoutParams(
+                    Ui.dp(this, 180), -1, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            shutterRow.setLayoutParams(new LinearLayout.LayoutParams(
+                    -1, Ui.dp(this, 96)));
             modeControls.setOrientation(LinearLayout.VERTICAL);
             modeControls.setGravity(Gravity.CENTER);
-            modeControls.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
-            modeControls.setMinimumWidth(Ui.dp(this, 76));
-            modeControls.setPadding(Ui.dp(this, 8), 0, 0, 0);
+            modeControls.setPadding(0, 0, 0, 0);
+            modeControls.setLayoutParams(new LinearLayout.LayoutParams(
+                    Ui.dp(this, 72), -1));
             for (int i = 0; i < modeControls.getChildCount(); i++) {
                 View child = modeControls.getChildAt(i);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        Ui.dp(this, 76), Ui.dp(this, 44));
-                lp.setMargins(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
+                        Ui.dp(this, 68), Ui.dp(this, 40));
+                lp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
                 child.setLayoutParams(lp);
             }
         } else {
@@ -760,28 +708,16 @@ public class CameraActivity extends ComponentActivity {
 
             bottomControls.setOrientation(LinearLayout.VERTICAL);
             bottomControls.setGravity(Gravity.CENTER_HORIZONTAL);
-            bottomControls.setPadding(0, 0, 0, Ui.dp(this, 14));
+            bottomControls.setPadding(0, 0, 0, Ui.dp(this, 10));
             bottomControls.setLayoutParams(new FrameLayout.LayoutParams(
                     -1, -2, Gravity.BOTTOM));
-
-            shutterRow.setOrientation(LinearLayout.HORIZONTAL);
-            shutterRow.setGravity(Gravity.CENTER_VERTICAL);
-            shutterRow.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-            LinearLayout.LayoutParams recipeLp = new LinearLayout.LayoutParams(
-                    Ui.dp(this, 44), Ui.dp(this, 44));
-            recipeLp.rightMargin = Ui.dp(this, 12);
-            recipeBtn.setLayoutParams(recipeLp);
-            shutter.setLayoutParams(new LinearLayout.LayoutParams(
-                    Ui.dp(this, 82), Ui.dp(this, 82)));
-            flipBtn.setText("FLIP");
-            flipBtn.setTextSize(13);
-            flipContainer.setLayoutParams(new LinearLayout.LayoutParams(
-                    0, Ui.dp(this, 44), 1f));
-
+            shutterRow.setLayoutParams(new LinearLayout.LayoutParams(
+                    -1, Ui.dp(this, 96)));
             modeControls.setOrientation(LinearLayout.HORIZONTAL);
             modeControls.setGravity(Gravity.CENTER);
-            modeControls.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-            modeControls.setPadding(0, Ui.dp(this, 4), 0, 0);
+            modeControls.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
+            modeControls.setLayoutParams(new LinearLayout.LayoutParams(
+                    -1, Ui.dp(this, 40)));
             for (int i = 0; i < modeControls.getChildCount(); i++) {
                 View child = modeControls.getChildAt(i);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
