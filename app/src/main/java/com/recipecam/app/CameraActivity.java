@@ -423,7 +423,7 @@ public class CameraActivity extends ComponentActivity {
         recipeBtn.setTextColor(Color.WHITE);
         recipeBtn.setGravity(Gravity.CENTER);
         recipeBtn.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_film, 0, 0, 0);
-        recipeBtn.setBackground(Ui.round(0xAA222222, Ui.dp(this, 24)));
+        recipeBtn.setBackgroundColor(Color.TRANSPARENT);
         recipeBtn.setContentDescription("Open recipes");
         recipeBtn.setOnClickListener(v -> {
             if (!busy()) startActivity(new Intent(CameraActivity.this, FilmActivity.class));
@@ -438,6 +438,7 @@ public class CameraActivity extends ComponentActivity {
                 Ui.dp(this, 48), Ui.dp(this, 48), Gravity.LEFT | Gravity.CENTER_VERTICAL);
         galleryLp.leftMargin = Ui.dp(this, 24);
         galleryBtn.setText("▣");
+        galleryBtn.setBackgroundColor(Color.TRANSPARENT);
         galleryBtn.setTextSize(22);
         galleryBtn.setContentDescription("Open gallery");
         row.addView(galleryBtn, galleryLp);
@@ -449,6 +450,7 @@ public class CameraActivity extends ComponentActivity {
         row.addView(shutter, shutterLp);
 
         flipBtn = chip("↻");
+        flipBtn.setBackgroundColor(Color.TRANSPARENT);
         flipBtn.setTextSize(24);
         flipBtn.setContentDescription("Switch camera");
         flipBtn.setOnClickListener(v -> {
@@ -465,6 +467,12 @@ public class CameraActivity extends ComponentActivity {
         photoBtn = chip("PHOTO");
         videoBtn = chip("VIDEO");
         cinematicBtn = chip("CINEMATIC");
+        // iPhone-style mode labels: plain text, no pill buttons.
+        for (TextView mode : new TextView[]{cinematicBtn, videoBtn, photoBtn}) {
+            mode.setBackgroundColor(Color.TRANSPARENT);
+            mode.setPadding(0, 0, 0, 0);
+            mode.setTextSize(13);
+        }
         modeControls = new LinearLayout(this);
         modeControls.setOrientation(LinearLayout.HORIZONTAL);
         modeControls.setGravity(Gravity.CENTER);
