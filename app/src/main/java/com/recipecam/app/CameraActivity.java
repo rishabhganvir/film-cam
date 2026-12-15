@@ -697,7 +697,7 @@ public class CameraActivity extends ComponentActivity {
             bottomControls.setLayoutParams(new FrameLayout.LayoutParams(
                     Ui.dp(this, 180), -1, Gravity.LEFT | Gravity.CENTER_VERTICAL));
             shutterRow.setLayoutParams(new LinearLayout.LayoutParams(
-                    -1, Ui.dp(this, 96)));
+                    Ui.dp(this, 96), -1));
             modeControls.setOrientation(LinearLayout.VERTICAL);
             modeControls.setGravity(Gravity.CENTER);
             modeControls.setPadding(0, 0, 0, 0);
