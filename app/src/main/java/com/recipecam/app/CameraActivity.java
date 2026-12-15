@@ -85,6 +85,8 @@ public class CameraActivity extends ComponentActivity {
     private View flashView;
     private TextView ratioBtn, frameBtn, dateBtn, photoBtn, videoBtn, flipBtn, recipeBtn, timerTv, busyTv;
     private TextView exposureBtn, lockBtn, shutterSpeedBtn, cinematicBtn, qualityBtn, galleryBtn, focusBtn;
+    private FrameLayout cameraRoot;
+    private LinearLayout topControls, bottomControls, shutterRow, modeControls;
     private View focusBox, cinematicTopBar, cinematicBottomBar;
     private RatioOverlay ratioOverlay;
     private VerticalControlBar zoomBar, exposureBar;
@@ -198,6 +200,7 @@ public class CameraActivity extends ComponentActivity {
 
     private void buildUi() {
         FrameLayout root = new FrameLayout(this);
+        cameraRoot = root;
         root.setBackgroundColor(Color.BLACK);
 
         previewBox = new FrameLayout(this);
@@ -351,6 +354,7 @@ public class CameraActivity extends ComponentActivity {
 
         // top bar
         LinearLayout top = new LinearLayout(this);
+        topControls = top;
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER);
         ratioBtn = chip("4:3");
@@ -368,11 +372,7 @@ public class CameraActivity extends ComponentActivity {
         galleryBtn = chip("GALLERY");
         top.addView(galleryBtn, blp);
         galleryBtn.setOnClickListener(v -> { if (!busy()) openGallery(); });
-        HorizontalScrollView topScroll = new HorizontalScrollView(this);
-        topScroll.setHorizontalScrollBarEnabled(false);
-        topScroll.setFillViewport(true);
-        topScroll.addView(top, new HorizontalScrollView.LayoutParams(-2, -1));
-        root.addView(topScroll, new FrameLayout.LayoutParams(-1, Ui.dp(this, 56), Gravity.TOP));
+        root.addView(top, new FrameLayout.LayoutParams(-1, Ui.dp(this, 52), Gravity.TOP));
 
         ratioBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -406,6 +406,7 @@ public class CameraActivity extends ComponentActivity {
 
         // bottom
         LinearLayout bottom = new LinearLayout(this);
+        bottomControls = bottom;
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setGravity(Gravity.CENTER_HORIZONTAL);
         bottom.setPadding(0, 0, 0, Ui.dp(this, 18));
@@ -431,10 +432,12 @@ public class CameraActivity extends ComponentActivity {
         rlp.rightMargin = Ui.dp(this, 8);
 
         LinearLayout row = new LinearLayout(this);
+        shutterRow = row;
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         LinearLayout modes = new LinearLayout(this);
+        modeControls = modes;
         modes.setOrientation(LinearLayout.HORIZONTAL);
         modes.setGravity(Gravity.CENTER);
         photoBtn = chip("PHOTO");
@@ -489,14 +492,16 @@ public class CameraActivity extends ComponentActivity {
         filmStripRow.setPadding(Ui.dp(this, 12), Ui.dp(this, 3), Ui.dp(this, 12), Ui.dp(this, 3));
         filmStrip.addView(filmStripRow, new HorizontalScrollView.LayoutParams(-2, -1));
         buildFilmStrip();
+        // Recipes are opened from the single film button; no persistent film carousel.
         LinearLayout.LayoutParams filmLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 44));
         filmLp.bottomMargin = Ui.dp(this, 4);
-        bottom.addView(filmStrip, filmLp);
+        filmStrip.setVisibility(View.GONE);
         bottom.addView(row, new LinearLayout.LayoutParams(-1, -2));
         bottom.addView(modes, modesLp);
 
         root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
+        applyCameraChromeOrientation();
     }
 
     private void setZoomPreset(float wanted) {
@@ -604,10 +609,12 @@ public class CameraActivity extends ComponentActivity {
 
         applyPreviewFilter();
         buildFilmStrip();
-        if (zoomBar != null) zoomBar.setVisibility(View.VISIBLE);
-        if (zoomReadout != null) zoomReadout.setVisibility(View.VISIBLE);
-        if (exposureBar != null) exposureBar.setVisibility(View.VISIBLE);
-        if (exposureReadout != null) exposureReadout.setVisibility(View.VISIBLE);
+        // Keep the live preview uncluttered. Exposure and zoom remain available
+        // through the dedicated settings controls, not permanent floating rails.
+        if (zoomBar != null) zoomBar.setVisibility(View.GONE);
+        if (zoomReadout != null) zoomReadout.setVisibility(View.GONE);
+        if (exposureBar != null) exposureBar.setVisibility(View.GONE);
+        if (exposureReadout != null) exposureReadout.setVisibility(View.GONE);
         bindIfNeeded();
     }
 
@@ -654,6 +661,123 @@ public class CameraActivity extends ComponentActivity {
             ratioOverlay.setTargetRatio(cinematicMode
                     ? (isPortraitUi() ? 1f / 2.39f : 2.39f)
                     : (isPortraitUi() ? 1f / RATIO[ratioIdx] : RATIO[ratioIdx]));
+        }
+        applyCameraChromeOrientation();
+    }
+
+    /**
+     * Repositions the same controls around the preview instead of rebuilding the
+     * activity on rotation. Portrait uses a bottom shutter dock; landscape uses
+     * a left-side shutter/mode rail and a right-side settings rail.
+     */
+    private void applyCameraChromeOrientation() {
+        if (cameraRoot == null || topControls == null || bottomControls == null
+                || shutterRow == null || modeControls == null) return;
+        boolean landscape = !isPortraitUi();
+
+        // Hide secondary controls that aren't part of the reference camera surface.
+        if (frameBtn != null) frameBtn.setVisibility(View.GONE);
+        if (dateBtn != null) dateBtn.setVisibility(View.GONE);
+        if (filmStrip != null) filmStrip.setVisibility(View.GONE);
+        if (ratioBtn != null) ratioBtn.setVisibility(videoMode ? View.GONE : View.VISIBLE);
+        if (qualityBtn != null) qualityBtn.setVisibility(videoMode ? View.VISIBLE : View.GONE);
+        if (galleryBtn != null) {
+            galleryBtn.setText("▧");
+            galleryBtn.setTextSize(22);
+            galleryBtn.setContentDescription("Open gallery");
+        }
+
+        if (landscape) {
+            topControls.setOrientation(LinearLayout.VERTICAL);
+            topControls.setGravity(Gravity.CENTER);
+            topControls.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+            FrameLayout.LayoutParams topLp = new FrameLayout.LayoutParams(
+                    Ui.dp(this, 64), -1, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            topLp.rightMargin = Ui.dp(this, 8);
+            topControls.setLayoutParams(topLp);
+            for (int i = 0; i < topControls.getChildCount(); i++) {
+                View child = topControls.getChildAt(i);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        Ui.dp(this, 52), Ui.dp(this, 44));
+                lp.setMargins(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+                child.setLayoutParams(lp);
+            }
+
+            bottomControls.setOrientation(LinearLayout.HORIZONTAL);
+            bottomControls.setGravity(Gravity.CENTER_VERTICAL);
+            bottomControls.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
+            FrameLayout.LayoutParams bottomLp = new FrameLayout.LayoutParams(
+                    -2, -1, Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            bottomLp.leftMargin = Ui.dp(this, 8);
+            bottomControls.setLayoutParams(bottomLp);
+
+            shutterRow.setOrientation(LinearLayout.VERTICAL);
+            shutterRow.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams recipeLp = new LinearLayout.LayoutParams(
+                    Ui.dp(this, 48), Ui.dp(this, 48));
+            recipeLp.bottomMargin = Ui.dp(this, 12);
+            recipeBtn.setLayoutParams(recipeLp);
+            shutter.setLayoutParams(new LinearLayout.LayoutParams(
+                    Ui.dp(this, 82), Ui.dp(this, 82)));
+            flipBtn.setText("↻");
+            flipBtn.setTextSize(24);
+            flipBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                    Ui.dp(this, 48), Ui.dp(this, 48)));
+
+            modeControls.setOrientation(LinearLayout.VERTICAL);
+            modeControls.setGravity(Gravity.CENTER);
+            modeControls.setPadding(Ui.dp(this, 8), 0, 0, 0);
+            for (int i = 0; i < modeControls.getChildCount(); i++) {
+                View child = modeControls.getChildAt(i);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        Ui.dp(this, 76), Ui.dp(this, 44));
+                lp.setMargins(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
+                child.setLayoutParams(lp);
+            }
+        } else {
+            topControls.setOrientation(LinearLayout.HORIZONTAL);
+            topControls.setGravity(Gravity.CENTER);
+            topControls.setPadding(Ui.dp(this, 8), Ui.dp(this, 4),
+                    Ui.dp(this, 8), Ui.dp(this, 4));
+            topControls.setLayoutParams(new FrameLayout.LayoutParams(
+                    -1, Ui.dp(this, 52), Gravity.TOP));
+            for (int i = 0; i < topControls.getChildCount(); i++) {
+                View child = topControls.getChildAt(i);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        -2, Ui.dp(this, 40));
+                lp.setMargins(Ui.dp(this, 5), 0, Ui.dp(this, 5), 0);
+                child.setLayoutParams(lp);
+            }
+
+            bottomControls.setOrientation(LinearLayout.VERTICAL);
+            bottomControls.setGravity(Gravity.CENTER_HORIZONTAL);
+            bottomControls.setPadding(0, 0, 0, Ui.dp(this, 14));
+            bottomControls.setLayoutParams(new FrameLayout.LayoutParams(
+                    -1, -2, Gravity.BOTTOM));
+
+            shutterRow.setOrientation(LinearLayout.HORIZONTAL);
+            shutterRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams recipeLp = new LinearLayout.LayoutParams(
+                    Ui.dp(this, 44), Ui.dp(this, 44));
+            recipeLp.rightMargin = Ui.dp(this, 12);
+            recipeBtn.setLayoutParams(recipeLp);
+            shutter.setLayoutParams(new LinearLayout.LayoutParams(
+                    Ui.dp(this, 82), Ui.dp(this, 82)));
+            flipBtn.setText("FLIP");
+            flipBtn.setTextSize(13);
+            flipBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, Ui.dp(this, 44), 1f));
+
+            modeControls.setOrientation(LinearLayout.HORIZONTAL);
+            modeControls.setGravity(Gravity.CENTER);
+            modeControls.setPadding(0, Ui.dp(this, 4), 0, 0);
+            for (int i = 0; i < modeControls.getChildCount(); i++) {
+                View child = modeControls.getChildAt(i);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        0, Ui.dp(this, 38), 1f);
+                lp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
+                child.setLayoutParams(lp);
+            }
         }
     }
 
