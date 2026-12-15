@@ -116,14 +116,16 @@ final class TvGirlProcessor {
             throw new IllegalStateException("Invalid person mask: " + mw + "x" + mh
                     + ", bytes=" + (mask == null ? -1 : mask.capacity()));
 
-        int[] pixels = new int[w * h];
-        bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
+        // Process one scanline at a time; 50 MP captures must not allocate
+        // another 200 MB int array alongside the source bitmap.
+        int[] pixels = new int[w];
         for (int y = 0; y < h; y++) {
+            bitmap.getPixels(pixels, 0, w, 0, y, w, 1);
             float maskY = ((y + 0.5f) * mh / h) - 0.5f;
             for (int x = 0; x < w; x++) {
                 float maskX = ((x + 0.5f) * mw / w) - 0.5f;
                 float confidence = sampleMask(mask, mw, mh, maskX, maskY);
-                int i = y * w + x, p = pixels[i];
+                int p = pixels[x];
                 float nx = (x + 0.5f) / w;
                 float ny = (y + 0.5f) / h;
                 int r = (p >> 16) & 255;
@@ -204,11 +206,11 @@ final class TvGirlProcessor {
                 int outR = Math.round(bgR * (1f - subjectAlpha) + fgR * subjectAlpha);
                 int outG = Math.round(bgG * (1f - subjectAlpha) + fgG * subjectAlpha);
                 int outB = Math.round(bgB * (1f - subjectAlpha) + fgB * subjectAlpha);
-                pixels[i] = (p & 0xFF000000) | (clamp255(outR) << 16)
+                pixels[x] = (p & 0xFF000000) | (clamp255(outR) << 16)
                         | (clamp255(outG) << 8) | clamp255(outB);
             }
+            bitmap.setPixels(pixels, 0, w, 0, y, w, 1);
         }
-        bitmap.setPixels(pixels, 0, w, 0, 0, w, h);
     }
 
     private static float sampleMask(ByteBuffer mask, int width, int height, float x, float y) {
