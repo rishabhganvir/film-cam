@@ -110,10 +110,14 @@ final class PhotoProcessor {
                 fs.add(pool.submit(new Runnable() {
                     @Override public void run() {
                         int[] buf = new int[fcw * rows];
-                        fsrc.getPixels(buf, 0, fcw, 0, sy, fcw, rows);
+                        synchronized (fsrc) {
+                            fsrc.getPixels(buf, 0, fcw, 0, sy, fcw, rows);
+                        }
                         if (lut != null) lut.apply(buf, 0, buf.length);
                         if (amp > 0f) Grain.apply(buf, fcw, sy, rows, amp, cell, seed);
-                        result.setPixels(buf, 0, fcw, fb, fb + sy, fcw, rows);
+                        synchronized (result) {
+                            result.setPixels(buf, 0, fcw, fb, fb + sy, fcw, rows);
+                        }
                     }
                 }));
             }
