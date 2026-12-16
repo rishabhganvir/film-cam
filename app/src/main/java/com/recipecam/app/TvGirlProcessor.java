@@ -150,36 +150,24 @@ final class TvGirlProcessor {
                     pinkMix = t * t * (3f - 2f * t);
                 }
 
-                // Background: a controlled deep blue/plum grade. Keep source
-                // detail and midtone brightness instead of crushing the scene.
-                float bgDarken = 0.76f;
-                float bgTintR = 8f * (1f - pinkMix) + 112f * pinkMix;
-                float bgTintG = 24f * (1f - pinkMix) + 8f * pinkMix;
-                float bgTintB = 142f * (1f - pinkMix) + 92f * pinkMix;
-                float bgMix = 0.68f;
+                // Background: modest exposure pull-down with a clean electric-blue /
+                // hot-pink wash. Keep the original scene visible; avoid purple mixing.
+                float bgDarken = 0.84f;
+                float bgTintR = 0f * (1f - pinkMix) + 255f * pinkMix;
+                float bgTintG = 72f * (1f - pinkMix) + 18f * pinkMix;
+                float bgTintB = 255f * (1f - pinkMix) + 132f * pinkMix;
+                float bgMix = 0.28f;
                 int bgR = Math.round(r * bgDarken * (1f - bgMix) + bgTintR * bgMix);
                 int bgG = Math.round(g * bgDarken * (1f - bgMix) + bgTintG * bgMix);
                 int bgB = Math.round(b * bgDarken * (1f - bgMix) + bgTintB * bgMix);
 
-                // Hue-grade the person while retaining the original pixel's
-                // value/detail. Protect near-white highlights from clipping.
+                // Lock the subject grade to saturated TV Girl blue / hot pink.
+                // Lift exposure slightly while retaining luminance detail.
                 float max = Math.max(r, Math.max(g, b)) / 255f;
-                float min = Math.min(r, Math.min(g, b)) / 255f;
-                float delta = max - min;
-                float sourceSat = max <= 0.0001f ? 0f : delta / max;
-                float hue;
-                if (delta < 0.0001f) hue = 0f;
-                else if (max == r / 255f) hue = 60f * (((g - b) / 255f) / delta % 6f);
-                else if (max == g / 255f) hue = 60f * (((b - r) / 255f) / delta + 2f);
-                else hue = 60f * (((r - g) / 255f) / delta + 4f);
-                if (hue < 0f) hue += 360f;
-                float targetHue = blue ? 218f : 329f;
-                float targetSat = blue ? 0.94f : 0.92f;
-                float highlightProtect = smoothstep(0.82f, 0.99f, max);
-                float sat = targetSat * (1f - 0.28f * highlightProtect)
-                        + sourceSat * 0.04f;
-                // Preserve skin/clothing detail while keeping highlights below clipping.
-                float v = Math.min(0.98f, max * (max < 0.78f ? 1.04f : 1.0f));
+                float targetHue = blue ? 222f : 332f;
+                float targetSat = 0.98f;
+                float sat = targetSat;
+                float v = Math.min(0.99f, max * 1.07f);
                 float c = v * sat;
                 float hh = targetHue / 60f;
                 float xx = c * (1f - Math.abs(hh % 2f - 1f));
@@ -194,15 +182,15 @@ final class TvGirlProcessor {
                 int tintR = Math.round((rr + m) * 255f);
                 int tintG = Math.round((gg + m) * 255f);
                 int tintB = Math.round((bb + m) * 255f);
-                // A little original colour remains, preventing flat neon blocks.
-                float grade = 0.88f;
+                // Keep a small amount of source texture and colour variation.
+                float grade = 0.94f;
                 int fgR = Math.round(r * (1f - grade) + tintR * grade);
                 int fgG = Math.round(g * (1f - grade) + tintG * grade);
                 int fgB = Math.round(b * (1f - grade) + tintB * grade);
 
-                // Include low-confidence edge pixels to avoid a pale fringe;
-                // smooth feathering avoids a hard sticker-like cutout.
-                float subjectAlpha = smoothstep(0.22f, 0.70f, confidence);
+                // Feather the segmentation edge across a narrow band. This removes
+                // the sticker-like white fringe while retaining a defined silhouette.
+                float subjectAlpha = smoothstep(0.14f, 0.86f, confidence);
                 int outR = Math.round(bgR * (1f - subjectAlpha) + fgR * subjectAlpha);
                 int outG = Math.round(bgG * (1f - subjectAlpha) + fgG * subjectAlpha);
                 int outB = Math.round(bgB * (1f - subjectAlpha) + fgB * subjectAlpha);
