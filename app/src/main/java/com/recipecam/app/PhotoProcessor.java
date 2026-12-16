@@ -35,11 +35,11 @@ final class PhotoProcessor {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, o);
-        int longSide = Math.max(o.outWidth, o.outHeight);
-        int ss = 1;
-        while (longSide / ss > 6000) ss *= 2;
+        // Preserve the full sensor JPEG. The old 6000px cap silently
+        // downsampled 50MP captures to roughly 12MP before saving.
         o = new BitmapFactory.Options();
-        o.inSampleSize = ss;
+        o.inSampleSize = 1;
+        o.inMutable = true;
         o.inPreferredConfig = Bitmap.Config.ARGB_8888;
         Bitmap src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, o);
         if (src == null) throw new IOException("decode failed");
@@ -68,9 +68,9 @@ final class PhotoProcessor {
         int cw = W, ch = H;
         if (ratio > 0f) {
             if (cur > ratio + 0.001f) {
-                if (land) cw = Math.round(H * ratio); else ch = Math.round(W * ratio);
+                if (land) cw = Math.round(H * ratio); else ch = Math.round(W / ratio);
             } else if (cur < ratio - 0.001f) {
-                if (land) ch = Math.round(W / ratio); else cw = Math.round(H / ratio);
+                if (land) ch = Math.round(W / ratio); else cw = Math.round(H * ratio);
             }
         }
         cw = Math.max(2, Math.min(cw, W));
@@ -79,37 +79,41 @@ final class PhotoProcessor {
         final int shortSide = Math.min(cw, ch);
         final int b = frame ? Math.round(shortSide * 0.045f) : 0;
 
-        final Bitmap result = Bitmap.createBitmap(cw + 2 * b, ch + 2 * b, Bitmap.Config.ARGB_8888);
-        if (frame) result.eraseColor(Color.WHITE);
+        // Crop once. Without a frame, process the cropped bitmap in place
+        // rather than allocating a second full-resolution 50MP bitmap.
+        Bitmap working = Bitmap.createBitmap(src, cx, cy, cw, ch);
+        if (working != src) src.recycle();
+        final Bitmap result;
+        if (frame) {
+            result = Bitmap.createBitmap(cw + 2 * b, ch + 2 * b, Bitmap.Config.ARGB_8888);
+            result.eraseColor(Color.WHITE);
+        } else {
+            result = working;
+        }
 
         final Lut lut = recipe.tvGirl ? null : Lut.forRecipe(recipe);
         final float amp = recipe.grain == 1 ? 0.022f : (recipe.grain == 2 ? 0.045f : 0f);
         final float cell = Math.max(1.2f, Math.max(cw, ch) / 2600f * (recipe.grainLarge ? 2.4f : 1.2f));
         final int seed = (int) (System.nanoTime() & 0xFFFF);
-        final Bitmap fsrc = src;
+        final Bitmap fsrc = working;
         final int fcw = cw;
 
         int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         try {
             List<Future<?>> fs = new ArrayList<>();
-            final int stripRows = 128;
+            final int stripRows = 96;
             for (int y0 = 0; y0 < ch; y0 += stripRows) {
                 final int sy = y0;
                 final int rows = Math.min(stripRows, ch - y0);
                 final int fb = b;
-                final int fch = ch;
                 fs.add(pool.submit(new Runnable() {
                     @Override public void run() {
                         int[] buf = new int[fcw * rows];
-                        synchronized (fsrc) {
-                            fsrc.getPixels(buf, 0, fcw, cx, cy + sy, fcw, rows);
-                        }
+                        fsrc.getPixels(buf, 0, fcw, 0, sy, fcw, rows);
                         if (lut != null) lut.apply(buf, 0, buf.length);
                         if (amp > 0f) Grain.apply(buf, fcw, sy, rows, amp, cell, seed);
-                        synchronized (result) {
-                            result.setPixels(buf, 0, fcw, fb, fb + sy, fcw, rows);
-                        }
+                        result.setPixels(buf, 0, fcw, fb, fb + sy, fcw, rows);
                     }
                 }));
             }
@@ -117,7 +121,7 @@ final class PhotoProcessor {
         } finally {
             pool.shutdown();
         }
-        src.recycle();
+        if (frame) working.recycle();
 
         Canvas canvas = new Canvas(result);
         if (date) {
