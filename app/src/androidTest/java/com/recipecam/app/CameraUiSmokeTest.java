@@ -3,6 +3,7 @@ package com.recipecam.app;
 import android.Manifest;
 import android.content.pm.ActivityInfo;
 import android.view.View;
+import android.view.ViewGroup;
 import android.database.Cursor;
 import android.provider.MediaStore;
 import java.lang.reflect.Field;
@@ -97,9 +98,8 @@ public class CameraUiSmokeTest {
         int before = countRecipeCamPhotos(context);
         ActivityScenario<CameraActivity> scenario = ActivityScenario.launch(CameraActivity.class);
         try {
-            Thread.sleep(4000); // let CameraX bind its virtual back camera
+            Thread.sleep(4000);
             onView(withContentDescription("Take photo")).perform(click());
-
             long deadline = System.currentTimeMillis() + 90000;
             while (System.currentTimeMillis() < deadline
                     && countRecipeCamPhotos(context) <= before) {
@@ -130,11 +130,23 @@ public class CameraUiSmokeTest {
         return count;
     }
 
+    private static View findByDescription(View view, String description) {
+        if (description.equals(view.getContentDescription())) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findByDescription(group.getChildAt(i), description);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     private static void assertSide(ActivityScenario<CameraActivity> scenario,
                                    String description, boolean rightSide) {
         scenario.onActivity(activity -> {
-            View target = activity.getWindow().getDecorView()
-                    .findViewWithContentDescription(description);
+            View target = findByDescription(
+                    activity.getWindow().getDecorView(), description);
             assertNotNull("missing control: " + description, target);
             int[] location = new int[2];
             target.getLocationOnScreen(location);
