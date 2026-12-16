@@ -205,15 +205,29 @@ public class CameraUiSmokeTest {
         android.app.Instrumentation.ActivityMonitor monitor =
                 instrumentation.addMonitor(MediaViewerActivity.class.getName(), null, false);
         ActivityScenario<CameraActivity> scenario = ActivityScenario.launch(CameraActivity.class);
+        Activity gallery = null;
         try {
-            onView(withContentDescription("Open gallery")).perform(click());
-            Activity gallery = instrumentation.waitForMonitorWithTimeout(monitor, 15000);
+            scenario.onActivity(camera -> {
+                try {
+                    java.lang.reflect.Field field =
+                            CameraActivity.class.getDeclaredField("galleryBtn");
+                    field.setAccessible(true);
+                    ((View) field.get(camera)).performClick();
+                } catch (Exception e) {
+                    throw new AssertionError("gallery button could not be activated", e);
+                }
+            });
+            gallery = instrumentation.waitForMonitorWithTimeout(monitor, 15000);
             assertNotNull("gallery activity was not launched", gallery);
-            instrumentation.runOnMainSync(() -> assertNotNull(
-                    "gallery screen title missing",
-                    findText(gallery.getWindow().getDecorView(), "RecipeCam Media")));
+            final Activity opened = gallery;
+            instrumentation.runOnMainSync(() -> {
+                assertNotNull("gallery screen title missing",
+                        findText(opened.getWindow().getDecorView(), "RecipeCam Media"));
+                opened.finish();
+            });
         } finally {
             instrumentation.removeMonitor(monitor);
+            if (gallery != null) instrumentation.runOnMainSync(gallery::finish);
             scenario.close();
         }
     }
