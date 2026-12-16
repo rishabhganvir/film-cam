@@ -1,8 +1,11 @@
 package com.recipecam.app;
 
 import android.Manifest;
+import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 import android.view.ViewGroup;
 import android.database.Cursor;
 import android.provider.MediaStore;
@@ -196,10 +199,35 @@ public class CameraUiSmokeTest {
         }
     }
 
-    @Test public void galleryOpensWithoutBlockingCameraActivity() {
+    @Test public void galleryOpensWithoutBlockingCameraActivity() throws Exception {
+        android.app.Instrumentation instrumentation =
+                InstrumentationRegistry.getInstrumentation();
+        android.app.Instrumentation.ActivityMonitor monitor =
+                instrumentation.addMonitor(MediaViewerActivity.class.getName(), null, false);
         ActivityScenario<CameraActivity> scenario = ActivityScenario.launch(CameraActivity.class);
-        onView(withContentDescription("Open gallery")).perform(click());
-        onView(withText("RecipeCam Media")).check(matches(isDisplayed()));
-        scenario.close();
+        try {
+            onView(withContentDescription("Open gallery")).perform(click());
+            Activity gallery = instrumentation.waitForMonitorWithTimeout(monitor, 15000);
+            assertNotNull("gallery activity was not launched", gallery);
+            instrumentation.runOnMainSync(() -> assertNotNull(
+                    "gallery screen title missing",
+                    findText(gallery.getWindow().getDecorView(), "RecipeCam Media")));
+        } finally {
+            instrumentation.removeMonitor(monitor);
+            scenario.close();
+        }
+    }
+
+    private static View findText(View view, String expected) {
+        if (view instanceof TextView
+                && expected.contentEquals(((TextView) view).getText())) return view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findText(group.getChildAt(i), expected);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 }
