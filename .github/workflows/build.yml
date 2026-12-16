@@ -54,7 +54,7 @@ jobs:
   android-emulator-tests:
     needs: cancel-stale-runs
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     env:
       ANDROID_I_WANT_MY_TCG: "yes"
     steps:
@@ -77,11 +77,11 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 2048 -cores 2 -partition-size 4096 -camera-back emulated -camera-front emulated
           script: |
             set +e
-            timeout -k 30s 12m gradle connectedDebugAndroidTest --no-daemon --stacktrace
+            timeout -k 15s 6m gradle connectedDebugAndroidTest --no-daemon --stacktrace
             TEST_EXIT=$?
             adb logcat -d -v time > app/build/emulator-logcat.txt || true
             adb shell dumpsys activity activities > app/build/emulator-activities.txt || true
