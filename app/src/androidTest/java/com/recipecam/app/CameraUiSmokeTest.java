@@ -2,6 +2,7 @@ package com.recipecam.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.view.View;
 import android.view.ViewGroup;
@@ -199,20 +200,28 @@ public class CameraUiSmokeTest {
         }
     }
 
-    @Test public void galleryOpensWithoutBlockingCameraActivity() throws Exception {
+    @Test(timeout = 120000)
+    public void galleryOpensWithoutBlockingCameraActivity() throws Exception {
         android.app.Instrumentation instrumentation =
                 InstrumentationRegistry.getInstrumentation();
         android.app.Instrumentation.ActivityMonitor monitor =
                 instrumentation.addMonitor(MediaViewerActivity.class.getName(), null, false);
-        ActivityScenario<CameraActivity> scenario = ActivityScenario.launch(CameraActivity.class);
+        Activity camera = null;
         Activity gallery = null;
         try {
-            scenario.onActivity(camera -> {
+            Intent launch = new Intent(
+                    InstrumentationRegistry.getInstrumentation().getTargetContext(),
+                    CameraActivity.class);
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            camera = instrumentation.startActivitySync(launch);
+            assertNotNull("camera activity did not launch", camera);
+            final Activity cameraActivity = camera;
+            instrumentation.runOnMainSync(() -> {
                 try {
                     java.lang.reflect.Field field =
                             CameraActivity.class.getDeclaredField("galleryBtn");
                     field.setAccessible(true);
-                    ((View) field.get(camera)).performClick();
+                    ((View) field.get(cameraActivity)).performClick();
                 } catch (Exception e) {
                     throw new AssertionError("gallery button could not be activated", e);
                 }
@@ -220,15 +229,17 @@ public class CameraUiSmokeTest {
             gallery = instrumentation.waitForMonitorWithTimeout(monitor, 15000);
             assertNotNull("gallery activity was not launched", gallery);
             final Activity opened = gallery;
-            instrumentation.runOnMainSync(() -> {
-                assertNotNull("gallery screen title missing",
-                        findText(opened.getWindow().getDecorView(), "RecipeCam Media"));
-                opened.finish();
-            });
+            instrumentation.runOnMainSync(() -> assertNotNull(
+                    "gallery screen title missing",
+                    findText(opened.getWindow().getDecorView(), "RecipeCam Media")));
         } finally {
             instrumentation.removeMonitor(monitor);
-            if (gallery != null) instrumentation.runOnMainSync(gallery::finish);
-            scenario.close();
+            final Activity closeGallery = gallery;
+            final Activity closeCamera = camera;
+            instrumentation.runOnMainSync(() -> {
+                if (closeGallery != null) closeGallery.finish();
+                if (closeCamera != null) closeCamera.finish();
+            });
         }
     }
 
