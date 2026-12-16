@@ -18,6 +18,7 @@ import android.util.Size;
 import android.util.Range;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.Surface;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -94,6 +95,8 @@ public class CameraActivity extends ComponentActivity {
     private VerticalControlBar zoomBar, exposureBar;
     private TextView zoomReadout, exposureReadout;
     private ShutterView shutter;
+    private ScaleGestureDetector scaleGestureDetector;
+    private boolean pinchGesture = false;
 
     private ProcessCameraProvider provider;
     private Camera camera;
@@ -333,9 +336,29 @@ public class CameraActivity extends ComponentActivity {
         busyTv.setVisibility(View.GONE);
         previewBox.addView(busyTv, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
+        scaleGestureDetector = new ScaleGestureDetector(this,
+                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override public boolean onScaleBegin(ScaleGestureDetector detector) {
+                        pinchGesture = true;
+                        return camera != null;
+                    }
+                    @Override public boolean onScale(ScaleGestureDetector detector) {
+                        if (camera == null) return false;
+                        androidx.camera.core.ZoomState state = camera.getCameraInfo()
+                                .getZoomState().getValue();
+                        if (state == null) return false;
+                        // Spread fingers to zoom in; pinch fingers together to zoom out.
+                        float next = state.getZoomRatio() * detector.getScaleFactor();
+                        applyZoomRatio(next);
+                        return true;
+                    }
+                });
         previewView.setOnTouchListener(new View.OnTouchListener() {
             @Override public boolean onTouch(View v, MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_UP && camera != null) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) pinchGesture = false;
+                scaleGestureDetector.onTouchEvent(e);
+                if (e.getActionMasked() == MotionEvent.ACTION_UP && camera != null
+                        && !pinchGesture) {
                     try {
                         FrameLayout.LayoutParams fp = (FrameLayout.LayoutParams) focusBox.getLayoutParams();
                         fp.leftMargin = Math.max(0, Math.min((int) e.getX() - Ui.dp(CameraActivity.this, 34), previewBox.getWidth() - Ui.dp(CameraActivity.this, 68)));
@@ -797,6 +820,25 @@ public class CameraActivity extends ComponentActivity {
         }, ContextCompat.getMainExecutor(this));
     }
 
+    private void applyZoomRatio(float requested) {
+        if (camera == null) return;
+        androidx.camera.core.ZoomState state = camera.getCameraInfo().getZoomState().getValue();
+        if (state == null) return;
+        float ratio = Math.max(state.getMinZoomRatio(),
+                Math.min(state.getMaxZoomRatio(), requested));
+        camera.getCameraControl().setZoomRatio(ratio);
+        if (zoomReadout != null) {
+            zoomReadout.setText(String.format(java.util.Locale.US, "%.1fx", ratio));
+        }
+        if (zoomBar != null) {
+            float span = state.getMaxZoomRatio() - state.getMinZoomRatio();
+            if (span > 0f) {
+                // Keep the fader thumb synchronized with pinch zoom.
+                zoomBar.setValue((ratio - state.getMinZoomRatio()) / span);
+            }
+        }
+    }
+
     private void bindIfNeeded() {
         if (provider == null || recipe == null) return;
         boolean wide = RATIO[ratioIdx] > 1.7f;
@@ -849,12 +891,15 @@ public class CameraActivity extends ComponentActivity {
                 imageCapture = null;
                 
             } else {
-                Size bound = use169 ? new Size(4096, 2304) : new Size(4096, 3072);
-                // Still-photo mode binds only ImageCapture. Live Photos are removed.
+                // Do not cap stills at 12 MP (4096x3072). Ask CameraX for the
+                // largest available sensor JPEG size; it will select the best
+                // supported output for the active device/use-case combination.
+                Size bound = use169 ? new Size(8192, 4608) : new Size(8192, 6144);
                 videoCapture = null;
                 imageCapture = new ImageCapture.Builder()
                         .setTargetRotation(targetRotation)
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                        .setJpegQuality(100)
                         .setResolutionSelector(new ResolutionSelector.Builder()
                                 .setAspectRatioStrategy(ars)
                                 .setResolutionStrategy(new ResolutionStrategy(bound,
@@ -916,7 +961,11 @@ public class CameraActivity extends ComponentActivity {
                 applyVideoFocusMode();
             }
             // Reset the zoom UI to the active camera's optical/digital baseline.
-            if (zoomReadout != null) zoomReadout.setText("1.0x");
+            if (zoomReadout != null && camera != null) {
+                androidx.camera.core.ZoomState zs = camera.getCameraInfo().getZoomState().getValue();
+                zoomReadout.setText(String.format(java.util.Locale.US, "%.1fx",
+                        zs == null ? 1f : zs.getZoomRatio()));
+            }
             if (exposureReadout != null) exposureReadout.setText("0.0 EV");
         } catch (Exception e) {
             boundKey = "";
@@ -1309,6 +1358,10 @@ public class CameraActivity extends ComponentActivity {
         private float value = 0.0f;
         VerticalControlBar(Context c, String label) { super(c); this.label = label; setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
         void setListener(Listener l) { listener = l; }
+        void setValue(float next) {
+            value = Math.max(0f, Math.min(1f, next));
+            invalidate();
+        }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float cx = getWidth() / 2f, top = Ui.dp(getContext(), 16), bottom = getHeight() - Ui.dp(getContext(), 16);
