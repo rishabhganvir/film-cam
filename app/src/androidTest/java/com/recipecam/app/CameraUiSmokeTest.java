@@ -159,6 +159,43 @@ public class CameraUiSmokeTest {
         });
     }
 
+
+    @Test public void zoomControllerTracksCameraZoomRange() throws Exception {
+        ActivityScenario<CameraActivity> scenario = ActivityScenario.launch(CameraActivity.class);
+        try {
+            Thread.sleep(3500);
+            scenario.onActivity(activity -> {
+                try {
+                    Field cameraField = CameraActivity.class.getDeclaredField("camera");
+                    cameraField.setAccessible(true);
+                    androidx.camera.core.Camera camera =
+                            (androidx.camera.core.Camera) cameraField.get(activity);
+                    assertNotNull("camera did not bind", camera);
+                    androidx.camera.core.ZoomState state =
+                            camera.getCameraInfo().getZoomState().getValue();
+                    assertNotNull("camera zoom state unavailable", state);
+                    assertTrue("invalid camera zoom range",
+                            state.getMaxZoomRatio() >= state.getMinZoomRatio());
+                    Field readoutField = CameraActivity.class.getDeclaredField("zoomReadout");
+                    readoutField.setAccessible(true);
+                    assertNotNull("zoom readout missing", readoutField.get(activity));
+                    if (state.getMaxZoomRatio() > state.getMinZoomRatio()) {
+                        float target = Math.min(state.getMaxZoomRatio(),
+                                Math.max(state.getMinZoomRatio(), 2f));
+                        java.lang.reflect.Method apply = CameraActivity.class
+                                .getDeclaredMethod("applyZoomRatio", float.class);
+                        apply.setAccessible(true);
+                        apply.invoke(activity, target);
+                    }
+                } catch (Exception e) {
+                    throw new AssertionError("zoom controls failed", e);
+                }
+            });
+        } finally {
+            scenario.close();
+        }
+    }
+
     @Test public void galleryOpensWithoutBlockingCameraActivity() {
         ActivityScenario<CameraActivity> scenario = ActivityScenario.launch(CameraActivity.class);
         onView(withContentDescription("Open gallery")).perform(click());
