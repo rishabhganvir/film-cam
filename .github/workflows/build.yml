@@ -79,4 +79,22 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
-          script: timeout 15m gradle connectedDebugAndroidTest --no-daemon --stacktrace
+          script: |
+            set +e
+            timeout -k 30s 12m gradle connectedDebugAndroidTest --no-daemon --stacktrace
+            TEST_EXIT=$?
+            adb logcat -d -v time > app/build/emulator-logcat.txt || true
+            adb shell dumpsys activity activities > app/build/emulator-activities.txt || true
+            exit $TEST_EXIT
+
+      - name: Upload Android emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecipeCam-emulator-diagnostics
+          path: |
+            app/build/reports/androidTests/connected/debug/
+            app/build/outputs/androidTest-results/connected/debug/
+            app/build/emulator-logcat.txt
+            app/build/emulator-activities.txt
+          if-no-files-found: ignore
